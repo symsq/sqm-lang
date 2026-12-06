@@ -1,12 +1,127 @@
 use "std.sm";
 use "lexer.sm";
+use "pre_parser/pre_parse.sm";
+use "type.sm";
 
 func i32 main() [rw_mem, sys] {
     var str code = read_file("assets/main.sm").value();
 
-    var avec<Token> tokens = tokenize(code);
+    var bvec<Token> tokens = tokenize(code, "assets/main.sm").value();
 
-    print_tokens(tokens);
+    //print_tokens(tokens);
+
+    var avec<PreParserOutput> main_pre_parse_output = pre_parse(&tokens);
+
+    print_pre_parser_output(&main_pre_parse_output);
+}
+
+
+/* TODO
+
+svec
+rename v to _v
+type alliasing
+debug loging
+
+*/
+
+
+
+
+
+// Helper do zamiany Type na string (dopasuj do swojej struktury Type)
+func str type_to_str(&Type ty) [sys] {
+    __cpp {
+        // TODO: Zamień na swoją logikę wypisywania Type
+        return "<Type>";
+    }
+}
+
+pub func void print_pre_parser_output(&avec<PreParserOutput> outputs) [sys] {
+    __cpp {
+        std::cout << "[\n";
+        for (const auto& item : outputs) {
+            std::visit([](const auto& node) {
+                using T = std::decay_t<decltype(node)>;
+
+                // 1. CppBlock
+                if constexpr (std::is_same_v<T, PreParserOutput_CppBlock>) {
+                    std::cout << "    CppBlock {\n"
+                              << "        code: \"" << node.v << "\",\n"
+                              << "    },\n";
+                }
+
+                // 2. Func
+                else if constexpr (std::is_same_v<T, PreParserOutput_Func>) {
+                    const auto& f = node.v;
+                    std::cout << "    Func {\n"
+                              << "        name: \"" << f.name << "\",\n"
+                              << "        ret_type: " << type_to_str(f.ret_type) << ",\n"
+                              << "        tags: [";
+                    for (size_t i = 0; i < f.tags.size(); ++i) {
+                        std::cout << "\"" << f.tags[i] << "\"" << (i + 1 < f.tags.size() ? ", " : "");
+                    }
+                    std::cout << "],\n"
+                              << "        args: [";
+                    for (size_t i = 0; i < f.args.size(); ++i) {
+                        const auto& [arg_ty, arg_name] = f.args[i];
+                        std::cout << "(" << type_to_str(arg_ty) << ", \"" << arg_name << "\")"
+                                  << (i + 1 < f.args.size() ? ", " : "");
+                    }
+                    std::cout << "],\n"
+                              << "        body_tokens_count: " << f.body.i_vec.size() << ",\n"
+                              << "    },\n";
+                }
+
+                // 3. Enum
+                else if constexpr (std::is_same_v<T, PreParserOutput_Enum>) {
+                    const auto& e = node.v;
+                    std::cout << "    Enum {\n"
+                              << "        name: \"" << e.name << "\",\n"
+                              << "        type: " << type_to_str(e.type) << ",\n"
+                              << "        elements: [\n";
+                    for (const auto& [el_name, el_val] : e.elements) {
+                        std::cout << "            (\"" << el_name << "\", ";
+                        if (el_val.has_value()) {
+                            std::cout << el_val.value();
+                        } else {
+                            std::cout << "None";
+                        }
+                        std::cout << "),\n";
+                    }
+                    std::cout << "        ],\n"
+                              << "    },\n";
+                }
+
+                // 4. Option
+                else if constexpr (std::is_same_v<T, PreParserOutput_Option>) {
+                    const auto& o = node.v;
+                    std::cout << "    Option {\n"
+                              << "        name: \"" << o.name << "\",\n"
+                              << "        elements: [\n";
+                    for (const auto& [el_ty, el_name] : o.elements) {
+                        std::cout << "            (" << type_to_str(el_ty) << ", \"" << el_name << "\"),\n";
+                    }
+                    std::cout << "        ],\n"
+                              << "    },\n";
+                }
+
+                // 5. Struct
+                else if constexpr (std::is_same_v<T, PreParserOutput_Struct>) {
+                    const auto& s = node.v;
+                    std::cout << "    Struct {\n"
+                              << "        name: \"" << s.name << "\",\n"
+                              << "        elements: [\n";
+                    for (const auto& [el_ty, el_name] : s.elements) {
+                        std::cout << "            (" << type_to_str(el_ty) << ", \"" << el_name << "\"),\n";
+                    }
+                    std::cout << "        ],\n"
+                              << "    },\n";
+                }
+            }, item);
+        }
+        std::cout << "]\n";
+    }
 }
 
 func str token_type_to_str(&TokenType ty) [sys] {
@@ -88,11 +203,10 @@ func str token_type_to_str(&TokenType ty) [sys] {
     }
 }
 
-
-func void print_tokens(avec<Token> tokens) [sys] {
+func void print_tokens(bvec<Token> tokens) [sys] {
     __cpp {
         std::cout << "[\n";
-        for (const auto& tok : tokens) {
+        for (const auto& tok : tokens.i_vec) {
             std::cout << "    Token {\n"
                       << "        type: " << token_type_to_str(tok.type) << ",\n"
                       << "        line: " << tok.line << ",\n"
@@ -101,4 +215,16 @@ func void print_tokens(avec<Token> tokens) [sys] {
         }
         std::cout << "]\n";
     }
+}
+
+pub func void print_token(&Token token) [] {
+    __cpp {
+        std::cout << "    Token {\n"
+            << "        type: " << token_type_to_str(token.type) << ",\n"
+            << "        line: " << token.line << ",\n"
+            << "        char: " << token.ch << ",\n"
+            << "        file: " << token.file << ",\n"
+            << "    },\n";
+    }
+    
 }

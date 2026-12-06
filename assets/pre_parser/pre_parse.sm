@@ -1,0 +1,84 @@
+struct PreParserFunc {
+    bool public;
+    str owner;
+    op<Type> implementation;
+    str name;
+    Type ret_type;
+    avec<(Type, str)> args;
+    avec<str> tags;
+    bvec<Token> body;
+}
+
+struct PreParserEnum {
+    str name;
+    Type type;
+    avec<(str, op<i64>)> elements;
+}
+
+struct PreParserOption {
+    str name;
+    avec<(Type, str)> elements;
+}
+
+struct PreParserStruct {
+    str name;
+    avec<(Type, str)> elements;
+}
+
+option PreParserOutput {
+    str CppBlock,
+    PreParserFunc Func,
+    PreParserEnum Enum,
+    PreParserOption Option,
+    PreParserStruct Struct
+}
+
+enum u8 PublicisedStep {
+    KeySet,
+    KeyUse,KeyEnum
+    Off
+}
+
+func impl PublicisedStep void step(&mut Self this) [rw_mem, arg_mem] {
+    if (this == PublicisedStep::KeySet) {
+        this == PublicisedStep::KeyUse;
+    } else {
+        this == PublicisedStep::Off;
+    }
+} 
+
+func void pre_parser_error(&Token token, str message) [] {
+    panic("pre_parse: " .. token.file .. ":" .. token.line.to_str() .. ":" .. token.ch.to_str() .. " tokenData: " .. token_type_to_str(token.type) .. " message: " .. message);
+}
+
+pub func avec<PreParserOutput> pre_parse(&bvec<Token> tokens) [] {
+    var mut avec<PreParserOutput> output = avec<PreParserOutput>::new;
+
+    var mut i32 i = 0;
+
+    var mut PublicisedStep publicised_step = PublicisedStep::Off;
+
+    while (!tokens[i].type.is(TokenType::EOFc)) {
+        match (tokens[i].type) {
+            TokenType::KeyPub() {
+                if (publicised_step != PublicisedStep::Off) {
+                    println("axcesive pub");
+                    print_token(&tokens[i]);
+                }
+                publicised_step = PublicisedStep::KeySet;
+            }
+            TokenType::CppBlock(&str code) {
+                output.push(PreParserOutput::CppBlock { code.clone() });
+            }
+            else() {
+                pre_parser_error(&tokens[i], "i dont know that");
+            }
+        };
+
+        publicised_step.step();
+
+        i += 1;
+    }
+
+    ret output;
+}

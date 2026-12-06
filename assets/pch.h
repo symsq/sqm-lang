@@ -18,3 +18,6 @@
 #include <fstream>
 #include <iterator>
 #include <format>
+#include <span>
+#include <optional>
+#include <ranges>

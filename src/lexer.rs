@@ -21,6 +21,7 @@ pub enum TokenType {
     ArrowOpen, // <
     ArrowClose, // >
     Semi, // ;
+    Dollar, // $
     Dot, // .
     Comma, // ,
     DiColon, // ::
@@ -57,11 +58,12 @@ pub enum TokenType {
     KeyFor,
     KeyStruct,
     KeyClass,
+    KeyMatch,
+    KeyImpl,
     KeyMut,
     KeyBreak,
     KeyContinue,
     KeyPub,
-    KeyNew,
     KeyDelete,
     KeyEnum,
     KeyOption,
@@ -93,40 +95,41 @@ pub fn tokenize(code: &str, file: &str) -> Result<Vec<Token>, String> {
     let rules: Vec<(Regex, Box<dyn Fn(&str) -> TokenType>)> = vec![
         (
             Regex::new(r"^\s+").unwrap(),
-            Box::new(|_| TokenType::Whitespace),
+            Box::new(|_| TokenType::Whitespace)
         ),
         (
             Regex::new(r"^//[^\n]*").unwrap(),
-            Box::new(|_| TokenType::Comment),
+            Box::new(|_| TokenType::Comment)
         ),
         (
             Regex::new(r"^/\*[\s\S]*?\*/").unwrap(),
-            Box::new(|_| TokenType::InlineComment),
+            Box::new(|_| TokenType::InlineComment)
         ),
         (
             Regex::new(r#"^"([^"\\]|\\.)*""#).unwrap(),
             Box::new(|text| {
                 let inside = &text[1..text.len() - 1];
                 TokenType::String(inside.to_string())
-            }),
+            })
         ),
         (
             Regex::new(r"^\d+\.\d+").unwrap(),
             Box::new(|val| {
                 let n = val.parse::<f64>().unwrap();
                 TokenType::Float(n)
-            }),
+            })
         ),
         (
             Regex::new(r"^\d+").unwrap(),
             Box::new(|val| {
                 let n = val.parse::<i64>().unwrap();
                 TokenType::Int(n)
-            }),
+            })
         ),
 
         ( Regex::new(r"^func\b").unwrap(), Box::new(|_| TokenType::KeyFunc) ),
         ( Regex::new(r"^var\b").unwrap(), Box::new(|_| TokenType::KeyVar) ),
+        ( Regex::new(r"^impl\b").unwrap(), Box::new(|_| TokenType::KeyImpl) ),
         ( Regex::new(r"^while\b").unwrap(), Box::new(|_| TokenType::KeyWhile) ),
         ( Regex::new(r"^if\b").unwrap(), Box::new(|_| TokenType::KeyIf) ),
         ( Regex::new(r"^else\b").unwrap(), Box::new(|_| TokenType::KeyElse) ),
@@ -134,11 +137,11 @@ pub fn tokenize(code: &str, file: &str) -> Result<Vec<Token>, String> {
         ( Regex::new(r"^for\b").unwrap(), Box::new(|_| TokenType::KeyFor) ),
         ( Regex::new(r"^struct\b").unwrap(), Box::new(|_| TokenType::KeyStruct) ),
         ( Regex::new(r"^class\b").unwrap(), Box::new(|_| TokenType::KeyClass) ),
+        ( Regex::new(r"^match\b").unwrap(), Box::new(|_| TokenType::KeyMatch) ),
         ( Regex::new(r"^mut\b").unwrap(), Box::new(|_| TokenType::KeyMut) ),
         ( Regex::new(r"^break\b").unwrap(), Box::new(|_| TokenType::KeyBreak) ),
         ( Regex::new(r"^continue\b").unwrap(), Box::new(|_| TokenType::KeyContinue) ),
         ( Regex::new(r"^pub\b").unwrap(), Box::new(|_| TokenType::KeyPub) ),
-        ( Regex::new(r"^new\b").unwrap(), Box::new(|_| TokenType::KeyNew) ),
         ( Regex::new(r"^delete\b").unwrap(), Box::new(|_| TokenType::KeyDelete) ),
         ( Regex::new(r"^enum\b").unwrap(), Box::new(|_| TokenType::KeyEnum) ),
         ( Regex::new(r"^option\b").unwrap(), Box::new(|_| TokenType::KeyOption) ),
@@ -188,6 +191,7 @@ pub fn tokenize(code: &str, file: &str) -> Result<Vec<Token>, String> {
 
         ( Regex::new(r"^=").unwrap(), Box::new(|_| TokenType::Set) ),
 
+        ( Regex::new(r"^$").unwrap(), Box::new(|_| TokenType::Dollar) ),
         ( Regex::new(r"^;").unwrap(), Box::new(|_| TokenType::Semi) ),
         
         (
@@ -346,7 +350,7 @@ pub fn tokenize(code: &str, file: &str) -> Result<Vec<Token>, String> {
 
         if !matched {
             let next_char = cursor.chars().next().unwrap();
-            return Err(format!("unexpected char: '{next_char}' line: {line} char: {char}"));
+            return Err(format!("unexpected char: '{next_char}' line: {line} char: {char} file: {file}"));
         }
     }
 

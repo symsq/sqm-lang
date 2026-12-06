@@ -8,6 +8,7 @@ pub struct Type {
     pub pointer_depth: usize,
     pub is_ref: bool,
     pub is_mut: bool,
+    pub template: bool
 }
 
 impl Type {
@@ -45,6 +46,7 @@ impl Type {
                         pointer_depth: 0,
                         is_ref: false,
                         is_mut: false,
+                        template: false
                     }
                 } else {
                     loop {
@@ -82,7 +84,36 @@ impl Type {
                         pointer_depth: 0,
                         is_ref: false,
                         is_mut: false,
+                        template: false
                     }
+                }
+            }
+            TokenType::Dollar => {
+                *i += 1;
+                if *i >= tokens.len() {
+                    return Err("unexpected EOF after '$'".to_string());
+                }
+
+                let element = match &tokens[*i].ty {
+                    TokenType::Name(name) => {
+                        *i += 1;
+                        name.clone()
+                    }
+                    _ => {
+                        return Err(format!(
+                            "expected template parameter name after '$' at line: {}",
+                            tokens[*i].line
+                        ));
+                    }
+                };
+
+                Self {
+                    element,
+                    templating: Vec::new(),
+                    pointer_depth: 0,
+                    is_ref: false,
+                    is_mut: false,
+                    template: true,
                 }
             }
             TokenType::Name(name) => {
@@ -130,6 +161,7 @@ impl Type {
                     pointer_depth: 0,
                     is_ref: false,
                     is_mut: false,
+                    template: false
                 }
             }
 
@@ -142,13 +174,14 @@ impl Type {
                     pointer_depth: 0,
                     is_ref: false,
                     is_mut: false,
+                    template: false
                 }
             }
 
             _ => {
                 return Err(format!(
-                    "unexpected token while parsing type at line: {}",
-                    tokens[*i].line
+                    "unexpected token while parsing type at line: {:#?}",
+                    tokens[*i]
                 ));
             }
         };

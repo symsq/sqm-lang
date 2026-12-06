@@ -1,12 +1,25 @@
 #!/bin/bash
-set -e
+set -eo pipefail
+shopt -s nullglob
 
 clear
 TIMEFORMAT="   -> %R s"
 
-time cargo run
-
 mkdir -p out/o out/hash
+
+# 1. Usuwamy stare wygenerowane .cpp PRZED uruchomieniem Rusta,
+# ale ZOSTAWIAMY out/o/ oraz out/hash/ na potrzeby inkrementalnej kompilacji
+rm -f out/func_*.cpp
+
+cargo run
+
+# 2. Sprzątamy osierocone .o i .hash (dla funkcji, których Rust już nie wygenerował)
+for obj in out/o/func_*.cpp.o; do
+    base=$(basename "$obj" .o) # wyciąga np. "func_stara.cpp"
+    if [ ! -f "out/$base" ]; then
+        rm -f "$obj" "out/hash/$base.hash"
+    fi
+done
 
 NEW_PCH_HASH=$(sort out/includes.h | sha256sum | awk '{print $1}')
 OLD_PCH_HASH=$(cat out/hash/includes.hash 2>/dev/null || echo "")
@@ -26,13 +39,17 @@ for f in out/func_*.cpp; do
     OLD_HASH=$(cat "out/hash/$base.hash" 2>/dev/null || echo "")
     if [ "$NEW_HASH" != "$OLD_HASH" ] || [ ! -f "out/o/$base.o" ]; then
         CHANGED_FILES+=("$base")
-        echo "$NEW_HASH" > "out/hash/$base.hash"
     fi
 done
 
 if [ ${#CHANGED_FILES[@]} -gt 0 ]; then
     echo "compiling: ${CHANGED_FILES[*]}"
-    time printf "%s\n" "${CHANGED_FILES[@]}" | xargs -P 12 -I {} g++ -std=c++23 -include out/includes.h -c out/{} -o out/o/{}.o
+    time {
+        printf "%s\n" "${CHANGED_FILES[@]}" | xargs -r -P "$(nproc)" -I {} bash -c '
+            g++ -std=c++23 -include out/includes.h -c "out/$1" -o "out/o/$1.o" && \
+            sha256sum "out/$1" | awk "{print \$1}" > "out/hash/$1.hash"
+        ' _ {}
+    }
 fi
 
 echo "LINKING:"

@@ -1,340 +1,456 @@
-use crate::lexer::{Token, TokenType};
+use crate::{lexer::{Token, TokenType}, parser::pre_parse::{PreParserFunc, PreParserOutput}, ty::Type};
 
-#[derive(Debug, PartialEq, Clone)]
-pub enum BinaryOp {
-    Add, // +
-    Sub, // -
-    Mul, // *
-    Div, // /
-    Mod, // %
-    Eq,  // ==
-    NotEq, // !=
-    Lt, // <
-    Gt, // >
-    LtEq, // <=
-    GtEq, // >=
-    And, // &&
-    Or // ||
+#[derive(Debug, Clone)]
+pub enum ASTFuncEXPROperation {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    StrAdd,
+    LAnd,
+    LOr,
+    LXor,
+    BAnd,
+    BOr,
+    BXor,
+    Eq,
+    Neq,
+    Lt,
+    Lte,
+    Gt,
+    Gte
 }
 
-#[derive(Debug, PartialEq, Clone)]
-pub enum UnaryOp {
-    Neg, // -
-    Not, // !
-    Ref, // &
-    Deref // *
+
+#[derive(Debug, Clone)]
+pub enum ASTFUNCEXPRPrefix {
+    Negative,
+    Not,
+    Ref,
+    RefMut,
+    Deref
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, Clone)]
 pub enum ASTFuncEXPR {
-    Int(i64),
+    Operation((ASTFuncEXPROperation, Box<ASTFuncEXPR>, Box<ASTFuncEXPR>)),
+    FuncCall((String, Option<Box<ASTFuncEXPR>>, Vec<ASTFuncEXPR>)),
+    DotMember((String, Box<ASTFuncEXPR>)),
+    Index((Box<ASTFuncEXPR>, Box<ASTFuncEXPR>)),
+    Prefix((ASTFUNCEXPRPrefix, Box<ASTFuncEXPR>)),
+    Range((bool, Box<ASTFuncEXPR>, Box<ASTFuncEXPR>)),
+    TypeDicolon((Type, String)),
+    OptionInit((Type, String, Vec<ASTFuncEXPR>)),
+    Int(u64),
     Float(f64),
+    Stringc(String),
     Bool(bool),
-    String(String),
-    Ident(String),
-    Unary {
-        op: UnaryOp,
-        expr: Box<ASTFuncEXPR>,
-    },
-    Binary {
-        op: BinaryOp,
-        left: Box<ASTFuncEXPR>,
-        right: Box<ASTFuncEXPR>,
-    },
-    Call {
-        callee: String,
-        args: Vec<ASTFuncEXPR>,
-    },
-    CppBlock(String),
-    FieldAccess {
-        target: Box<ASTFuncEXPR>,
-        field: String,
-    },
-    MethodCall {
-        target: Box<ASTFuncEXPR>,
-        method: String,
-        args: Vec<ASTFuncEXPR>,
-    },
+    Typec(Type),
+    Indent(String)
 }
 
-pub fn parse_expr(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    return parse_logical_or(tokens, i);
+// pub fn parse_expr(i: &mut usize, tokens: &[Token], pre_parser_outputs: &[PreParserOutput]) -> Result<ASTFuncEXPR, String> {
+//     return Err("noooo".to_string());
+// }   
+pub fn parse_expr(
+    i: &mut usize,
+    tokens: &[Token],
+    pre_parser_outputs: &[PreParserOutput],
+) -> Result<ASTFuncEXPR, String> {
+    let (expr, _is_str) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+    Ok(expr)
 }
 
-fn parse_logical_or(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_logical_and(tokens, i)?;
+// ==========================================
+// 2. PARSER PRATTA (RDZEŃ)
+// Zwraca (Węzeł AST, bool informujący czy wyrażenie to String)
+// ==========================================
 
-    while *i < tokens.len() && tokens[*i].ty == TokenType::Or {
+fn parse_expr_bp(
+    i: &mut usize,
+    tokens: &[Token],
+    pre_parser_outputs: &[PreParserOutput],
+    min_bp: u8,
+) -> Result<(ASTFuncEXPR, bool), String> {
+    let (mut left_node, mut left_is_str) = parse_prefix(i, tokens, pre_parser_outputs)?;
+
+    loop {
+        let Some(op_tok) = peek(i, tokens) else {
+            break;
+        };
+
+        let Some((l_bp, r_bp)) = get_infix_bp(&op_tok.ty) else {
+            break;
+        };
+
+        if l_bp < min_bp {
+            break;
+        }
+
+        let op_ty = op_tok.ty.clone();
         *i += 1;
-        let right = parse_logical_and(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op: BinaryOp::Or,
-            left: Box::new(left),
-            right: Box::new(right),
-        };
+
+        match op_ty {
+            // A. Kropka: `obj.pole` LUB `obj.metoda(args...)`
+            TokenType::Dot => {
+                let member_tok = advance(i, tokens, "nazwy pola lub metody po '.'")?;
+                let member_name = match member_tok.ty {
+                    TokenType::Name(n) => n,
+                    _ => {
+                        return Err(format!(
+                            "Po '.' oczekiwano nazwy, znaleziono:\n{:#?}",
+                            member_tok
+                        ))
+                    }
+                };
+
+                if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::PrencOpen)) {
+                    let (args, ret_ty) =
+                        parse_call_args(&member_name, i, tokens, pre_parser_outputs)?;
+                    left_node =
+                        ASTFuncEXPR::FuncCall((member_name, Some(Box::new(left_node)), args));
+                    left_is_str = ret_ty.as_ref().map(is_str_type).unwrap_or(false);
+                } else {
+                    left_is_str = is_field_str(pre_parser_outputs, &member_name);
+                    left_node = ASTFuncEXPR::DotMember((member_name, Box::new(left_node)));
+                }
+            }
+
+            // B. Indeks tablicy: `arr[idx]`
+            TokenType::CubeOpen => {
+                let (idx_node, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+                expect_token(i, tokens, TokenType::CubeClose)?;
+
+                left_node = ASTFuncEXPR::Index((Box::new(left_node), Box::new(idx_node)));
+                left_is_str = false;
+            }
+
+            // C. Operator `..` (StrAdd lub Range) oraz `..=` (Range inclusive)
+            TokenType::StrAdd => {
+                let is_inclusive =
+                    if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Set)) {
+                        *i += 1;
+                        true
+                    } else {
+                        false
+                    };
+
+                let (right_node, right_is_str) = parse_expr_bp(i, tokens, pre_parser_outputs, r_bp)?;
+
+                if is_inclusive {
+                    left_node =
+                        ASTFuncEXPR::Range((true, Box::new(left_node), Box::new(right_node)));
+                    left_is_str = false;
+                } else if left_is_str || right_is_str {
+                    left_node = ASTFuncEXPR::Operation((
+                        ASTFuncEXPROperation::StrAdd,
+                        Box::new(left_node),
+                        Box::new(right_node),
+                    ));
+                    left_is_str = true;
+                } else {
+                    left_node =
+                        ASTFuncEXPR::Range((false, Box::new(left_node), Box::new(right_node)));
+                    left_is_str = false;
+                }
+            }
+
+            // D. Standardowe operatory binarne
+            _ => {
+                let bin_op = token_to_binop(&op_ty)?;
+                let (right_node, _) = parse_expr_bp(i, tokens, pre_parser_outputs, r_bp)?;
+
+                left_node = ASTFuncEXPR::Operation((
+                    bin_op,
+                    Box::new(left_node),
+                    Box::new(right_node),
+                ));
+                left_is_str = false;
+            }
+        }
     }
-    return Ok(left);
+
+    Ok((left_node, left_is_str))
 }
 
-fn parse_logical_and(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_equality(tokens, i)?;
+// ==========================================
+// 3. PARSOWANIE LIŚCI I PREFIKSÓW
+// ==========================================
 
-    while *i < tokens.len() && tokens[*i].ty == TokenType::And {
-        *i += 1;
-        let right = parse_equality(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op: BinaryOp::And,
-            left: Box::new(left),
-            right: Box::new(right),
+fn parse_prefix(
+    i: &mut usize,
+    tokens: &[Token],
+    pre_parser_outputs: &[PreParserOutput],
+) -> Result<(ASTFuncEXPR, bool), String> {
+    // 1. Spekulatywne sprawdzenie `Typ::Członek` (np. `TokenType::KeyElse` lub `Vec<i32>::new`)
+    let mut tmp_i = *i;
+if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
+    if matches!(peek(&tmp_i, tokens).map(|t| &t.ty), Some(TokenType::DiColon)) {
+        *i = tmp_i + 1; // zatwierdzamy typ i przeskakujemy `::`
+
+        let member_tok = advance(i, tokens, "nazwy po '::'")?;
+        let member_name = match member_tok.ty {
+            TokenType::Name(n) => n,
+            _ => {
+                return Err(format!(
+                    "Po '::' oczekiwano nazwy, znaleziono:\n{:#?}",
+                    member_tok
+                ))
+            }
         };
+
+        // Jeśli po `Typ::Wariant` pojawia się `{ ... }`, parsujemy argumenty wewnątrz klamer
+        if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyOpen)) {
+            *i += 1; // pomiń '{'
+            let mut fields = Vec::new();
+
+            while !matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyClose) | None) {
+                let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+                fields.push(expr);
+
+                if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
+                    *i += 1;
+                } else {
+                    break;
+                }
+            }
+
+            expect_token(i, tokens, TokenType::FancyClose)?;
+            return Ok((
+                ASTFuncEXPR::OptionInit((parsed_type, member_name, fields)),
+                false,
+            ));
+        }
+
+        return Ok((ASTFuncEXPR::TypeDicolon((parsed_type, member_name)), false));
     }
-    return Ok(left);
 }
 
-fn parse_equality(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_comparison(tokens, i)?;
+    // 2. Standardowe parsowanie liści i prefiksów
+    let tok = advance(i, tokens, "wyrażenia")?;
 
-    while *i < tokens.len() {
-        let op = match tokens[*i].ty {
-            TokenType::Eql => BinaryOp::Eq,
-            TokenType::NEql => BinaryOp::NotEq,
-            _ => break,
-        };
-        *i += 1;
-        let right = parse_comparison(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        };
-    }
-    return Ok(left);
-}
+    match tok.ty {
+        TokenType::Int(v) => Ok((ASTFuncEXPR::Int(v as u64), false)),
+        TokenType::Float(v) => Ok((ASTFuncEXPR::Float(v), false)),
+        TokenType::String(s) => Ok((ASTFuncEXPR::Stringc(s), true)),
+        TokenType::Bool(b) => Ok((ASTFuncEXPR::Bool(b), false)),
 
-fn parse_comparison(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_additive(tokens, i)?;
+        // Nazwa zmiennej LUB wywołanie funkcji
+        TokenType::Name(name) => {
+            if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::PrencOpen)) {
+                let (args, ret_ty) = parse_call_args(&name, i, tokens, pre_parser_outputs)?;
+                let is_str = ret_ty.as_ref().map(is_str_type).unwrap_or(false);
+                Ok((ASTFuncEXPR::FuncCall((name, None, args)), is_str))
+            } else {
+                Ok((ASTFuncEXPR::Indent(name), false))
+            }
+        }
 
-    while *i < tokens.len() {
-        let op = match tokens[*i].ty {
-            TokenType::ArrowOpen => BinaryOp::Lt, // <
-            TokenType::ArrowClose => BinaryOp::Gt, // >
-            TokenType::LOE => BinaryOp::LtEq, // <=
-            TokenType::GOE => BinaryOp::GtEq, // >=
-            _ => break,
-        };
-        *i += 1;
-        let right = parse_additive(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        };
-    }
-    return Ok(left);
-}
-
-fn parse_additive(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_multiplicative(tokens, i)?;
-
-    while *i < tokens.len() {
-        let op = match tokens[*i].ty {
-            TokenType::Add => BinaryOp::Add,
-            TokenType::Sub => BinaryOp::Sub,
-            _ => break,
-        };
-        *i += 1;
-        let right = parse_multiplicative(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        };
-    }
-    return Ok(left);
-}
-
-fn parse_multiplicative(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    let mut left = parse_unary(tokens, i)?;
-
-    while *i < tokens.len() {
-        let op = match tokens[*i].ty {
-            TokenType::Mul => BinaryOp::Mul,
-            TokenType::Div => BinaryOp::Div,
-            TokenType::Modulo => BinaryOp::Mod,
-            _ => break,
-        };
-        *i += 1;
-        let right = parse_unary(tokens, i)?;
-        left = ASTFuncEXPR::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        };
-    }
-    Ok(left)
-}
-
-fn parse_unary(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    if *i >= tokens.len() {
-        return Err("unexpected EOF in expression".to_string());
-    }
-
-    match tokens[*i].ty {
+        // Operatory unarne (-x, !x)
         TokenType::Sub => {
-            *i += 1;
-            let expr = parse_unary(tokens, i)?;
-            return Ok(ASTFuncEXPR::Unary {
-                op: UnaryOp::Neg,
-                expr: Box::new(expr),
-            });
+            let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 115)?;
+            Ok((
+                ASTFuncEXPR::Prefix((ASTFUNCEXPRPrefix::Negative, Box::new(expr))),
+                false,
+            ))
         }
         TokenType::Not => {
-            *i += 1;
-            let expr = parse_unary(tokens, i)?;
-            return Ok(ASTFuncEXPR::Unary {
-                op: UnaryOp::Not,
-                expr: Box::new(expr),
-            });
+            let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 115)?;
+            Ok((
+                ASTFuncEXPR::Prefix((ASTFUNCEXPRPrefix::Not, Box::new(expr))),
+                false,
+            ))
         }
-        TokenType::And => {
-            *i += 1;
-            let expr = parse_unary(tokens, i)?;
-            return Ok(ASTFuncEXPR::Unary {
-                op: UnaryOp::Ref,
-                expr: Box::new(expr),
-            });
+        // Referencja &x lub &mut x (sprawdź w lexerze, czy '&' to TokenType::BAnd czy TokenType::Ref)
+        TokenType::BAnd => {
+            let is_mut = matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::KeyMut));
+            if is_mut {
+                *i += 1; // pomiń 'mut'
+            }
+            let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 115)?;
+            let prefix_op = if is_mut {
+                ASTFUNCEXPRPrefix::RefMut
+            } else {
+                ASTFUNCEXPRPrefix::Ref
+            };
+            Ok((ASTFuncEXPR::Prefix((prefix_op, Box::new(expr))), false))
         }
+
+        // Dereferencja *x
         TokenType::Mul => {
-            *i += 1;
-            let expr = parse_unary(tokens, i)?;
-            return Ok(ASTFuncEXPR::Unary {
-                op: UnaryOp::Deref,
-                expr: Box::new(expr),
-            });
+            let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 115)?;
+            Ok((
+                ASTFuncEXPR::Prefix((ASTFUNCEXPRPrefix::Deref, Box::new(expr))),
+                false,
+            ))
         }
-        _ => parse_primary(tokens, i),
+
+        // Nawiasy `( ... )`
+        TokenType::PrencOpen => {
+            let (expr, is_str) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+            expect_token(i, tokens, TokenType::PrencClose)?;
+            Ok((expr, is_str))
+        }
+
+        _ => Err(format!("Nieoczekiwany token w wyrażeniu:\n{:#?}", tok)),
     }
 }
 
-fn parse_primary(tokens: &[Token], i: &mut usize) -> Result<ASTFuncEXPR, String> {
-    if *i >= tokens.len() {
-        return Err("unexpected EOF in expression".to_string());
-    }
+// ==========================================
+// 4. PARSOWANIE ARGUMENTÓW FUNKCJI
+// ==========================================
 
-    // 1. Parsujemy bazowy element
-    let mut expr = match &tokens[*i].ty {
-        TokenType::Int(n) => {
-            let val = *n;
-            *i += 1;
-            ASTFuncEXPR::Int(val)
-        }
-        TokenType::Float(f) => {
-            let val = *f;
-            *i += 1;
-            ASTFuncEXPR::Float(val)
-        }
-        TokenType::Bool(b) => {
-            let val = *b;
-            *i += 1;
-            ASTFuncEXPR::Bool(val)
-        }
-        TokenType::String(s) => {
-            let val = s.clone();
-            *i += 1;
-            ASTFuncEXPR::String(val)
-        }
-        TokenType::CppBlock(code) => {
-            let val = code.clone();
-            *i += 1;
-            ASTFuncEXPR::CppBlock(val)
-        }
-        TokenType::Name(name) => {
-            let callee = name.clone();
-            *i += 1;
+fn parse_call_args(
+    func_name: &str,
+    i: &mut usize,
+    tokens: &[Token],
+    pre_parser_outputs: &[PreParserOutput],
+) -> Result<(Vec<ASTFuncEXPR>, Option<Type>), String> {
+    expect_token(i, tokens, TokenType::PrencOpen)?;
 
-            if *i < tokens.len() && tokens[*i].ty == TokenType::PrencOpen {
-                *i += 1; // skip '('
-                let mut args = Vec::new();
-                if *i < tokens.len() && tokens[*i].ty != TokenType::PrencClose {
-                    loop {
-                        args.push(parse_expr(tokens, i)?);
-                        if *i >= tokens.len() {
-                            return Err("expected ',' or ')' in function arguments".to_string());
-                        }
-                        match tokens[*i].ty {
-                            TokenType::Comma => *i += 1,
-                            TokenType::PrencClose => {
-                                *i += 1;
-                                break;
-                            }
-                            _ => return Err(format!("unexpected token in args: {:?}", tokens[*i])),
-                        }
-                    }
-                } else if *i < tokens.len() && tokens[*i].ty == TokenType::PrencClose {
-                    *i += 1;
-                }
-                ASTFuncEXPR::Call { callee, args }
+    let sig = find_func_sig(pre_parser_outputs, func_name);
+    let mut args = Vec::new();
+    let mut arg_idx = 0;
+
+    if !matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::PrencClose)) {
+        loop {
+            // Sprawdzamy w sygnaturze funkcji, czy parametr na pozycji `arg_idx` jest meta-typem (np. `type` / `Type`)
+            let expects_type = sig
+                .and_then(|s| s.args.get(arg_idx))
+                .map(|(param_ty, _)| is_meta_type(param_ty)) // Jeśli s.args to Vec<Type>, użyj: .map(is_meta_type)
+                .unwrap_or(false);
+
+            if expects_type {
+                let parsed_type = Type::parse_type(i, tokens)?;
+                args.push(ASTFuncEXPR::Typec(parsed_type));
             } else {
-                ASTFuncEXPR::Ident(callee)
+                let (arg_expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+                args.push(arg_expr);
             }
-        }
-        TokenType::PrencOpen => {
-            *i += 1; // skip '('
-            let inner = parse_expr(tokens, i)?;
-            if *i >= tokens.len() || tokens[*i].ty != TokenType::PrencClose {
-                return Err("missing ')' after expression".to_string());
-            }
-            *i += 1; // skip ')'
-            inner
-        }
-        other => return Err(format!("unexpected token in expression: {:?}", other)),
-    };
 
-    // 2. Łańcuch dostępu przez kropkę: .c_str(), .x, itp.
-    while *i < tokens.len() && tokens[*i].ty == TokenType::Dot {
-        *i += 1; // skip '.'
+            arg_idx += 1;
 
-        let member_name = match &tokens[*i].ty {
-            TokenType::Name(n) => n.clone(),
-            other => return Err(format!("expected member name after '.', got: {:?}", other)),
-        };
-        *i += 1;
-
-        // Sprawdzamy czy to wywołanie metody: obj.method(...)
-        if *i < tokens.len() && tokens[*i].ty == TokenType::PrencOpen {
-            *i += 1; // skip '('
-            let mut args = Vec::new();
-            if *i < tokens.len() && tokens[*i].ty != TokenType::PrencClose {
-                loop {
-                    args.push(parse_expr(tokens, i)?);
-                    if *i >= tokens.len() {
-                        return Err("expected ',' or ')' in method call".to_string());
-                    }
-                    match tokens[*i].ty {
-                        TokenType::Comma => *i += 1,
-                        TokenType::PrencClose => {
-                            *i += 1;
-                            break;
-                        }
-                        _ => return Err(format!("unexpected token in method args: {:?}", tokens[*i])),
-                    }
-                }
-            } else if *i < tokens.len() && tokens[*i].ty == TokenType::PrencClose {
+            if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
                 *i += 1;
+            } else {
+                break;
             }
-
-            expr = ASTFuncEXPR::MethodCall {
-                target: Box::new(expr),
-                method: member_name,
-                args,
-            };
-        } else {
-            expr = ASTFuncEXPR::FieldAccess {
-                target: Box::new(expr),
-                field: member_name,
-            };
         }
     }
 
-    return Ok(expr);
+    expect_token(i, tokens, TokenType::PrencClose)?;
+    let ret_ty = sig.map(|s| s.ret_ty.clone());
+    Ok((args, ret_ty))
+}
+
+// ==========================================
+// 5. POMOCNICY DLA `pre_parser_outputs` I `Type`
+// ==========================================
+
+fn find_func_sig<'a>(
+    pre_parser_outputs: &'a [PreParserOutput],
+    func_name: &str,
+) -> Option<&'a PreParserFunc> {
+    pre_parser_outputs.iter().find_map(|item| match item {
+        PreParserOutput::Func(f) if f.name == func_name => Some(f),
+        _ => None,
+    })
+}
+
+fn is_field_str(pre_parser_outputs: &[PreParserOutput], field_name: &str) -> bool {
+    pre_parser_outputs.iter().any(|item| match item {
+        PreParserOutput::Struct((_, _, fields)) => fields
+            .iter()
+            .any(|(ty, fname)| fname == field_name && is_str_type(ty)),
+        _ => false,
+    })
+}
+
+fn is_str_type(ty: &Type) -> bool {
+    let dbg = format!("{:?}", ty);
+    dbg.contains("Str") || dbg.contains("str") || dbg.contains("String")
+}
+
+fn is_meta_type(ty: &Type) -> bool {
+    ty.element == "type" || ty.element == "Type"
+}
+
+// ==========================================
+// 6. FUNKCJE POMOCNICZE I TABELA PRIORYTETÓW
+// ==========================================
+
+fn peek<'a>(i: &usize, tokens: &'a [Token]) -> Option<&'a Token> {
+    tokens.get(*i)
+}
+
+fn advance(i: &mut usize, tokens: &[Token], expected_desc: &str) -> Result<Token, String> {
+    if let Some(tok) = tokens.get(*i) {
+        *i += 1;
+        Ok(tok.clone())
+    } else {
+        Err(format!(
+            "Nieoczekiwany koniec pliku, oczekiwano {}",
+            expected_desc
+        ))
+    }
+}
+
+fn expect_token(i: &mut usize, tokens: &[Token], expected: TokenType) -> Result<(), String> {
+    match peek(i, tokens) {
+        Some(tok) if tok.ty == expected => {
+            *i += 1;
+            Ok(())
+        }
+        Some(tok) => Err(format!(
+            "Oczekiwano {:?}, znaleziono:\n{:#?}",
+            expected, tok
+        )),
+        None => Err(format!(
+            "Nieoczekiwany koniec pliku, oczekiwano {:?}",
+            expected
+        )),
+    }
+}
+
+fn get_infix_bp(ty: &TokenType) -> Option<(u8, u8)> {
+    match ty {
+        TokenType::StrAdd                                   => Some((10, 11)),   // .. oraz ..=
+        TokenType::Or                                       => Some((20, 21)),   // ||
+        TokenType::Xor                                      => Some((30, 31)),   // ^^
+        TokenType::And                                      => Some((40, 41)),   // &&
+        TokenType::BOr                                      => Some((50, 51)),   // |
+        TokenType::BXor                                     => Some((60, 61)),   // ^
+        TokenType::BAnd                                     => Some((70, 71)),   // &
+        TokenType::Eql | TokenType::NEql                    => Some((80, 81)),   // == !=
+        TokenType::ArrowOpen | TokenType::ArrowClose
+        | TokenType::LOE | TokenType::GOE                   => Some((90, 91)),   // < > <= >=
+        TokenType::Add | TokenType::Sub                     => Some((100, 101)), // + -
+        TokenType::Mul | TokenType::Div | TokenType::Modulo => Some((110, 111)), // * / %
+        TokenType::Dot | TokenType::CubeOpen                => Some((120, 121)), // . oraz []
+        _ => None,
+    }
+}
+
+fn token_to_binop(ty: &TokenType) -> Result<ASTFuncEXPROperation, String> {
+    match ty {
+        TokenType::Add        => Ok(ASTFuncEXPROperation::Add),
+        TokenType::Sub        => Ok(ASTFuncEXPROperation::Sub),
+        TokenType::Mul        => Ok(ASTFuncEXPROperation::Mul),
+        TokenType::Div        => Ok(ASTFuncEXPROperation::Div),
+        TokenType::Modulo     => Ok(ASTFuncEXPROperation::Mod),
+        TokenType::And        => Ok(ASTFuncEXPROperation::LAnd),
+        TokenType::Or         => Ok(ASTFuncEXPROperation::LOr),
+        TokenType::Xor        => Ok(ASTFuncEXPROperation::LXor),
+        TokenType::BAnd       => Ok(ASTFuncEXPROperation::BAnd),
+        TokenType::BOr        => Ok(ASTFuncEXPROperation::BOr),
+        TokenType::BXor       => Ok(ASTFuncEXPROperation::BXor),
+        TokenType::Eql        => Ok(ASTFuncEXPROperation::Eq),
+        TokenType::NEql       => Ok(ASTFuncEXPROperation::Neq),
+        TokenType::ArrowOpen  => Ok(ASTFuncEXPROperation::Lt),
+        TokenType::LOE        => Ok(ASTFuncEXPROperation::Lte),
+        TokenType::ArrowClose => Ok(ASTFuncEXPROperation::Gt),
+        TokenType::GOE        => Ok(ASTFuncEXPROperation::Gte),
+        _ => Err(format!("Nieoczekiwany operator binarny: {:?}", ty)),
+    }
 }
