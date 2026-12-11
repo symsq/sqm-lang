@@ -25,6 +25,7 @@ pub enum TokenType {
     Dot, // .
     Comma, // ,
     DiColon, // ::
+    Colon, // :
     Set, // =
     Eql, // ==
     NEql, // !=
@@ -178,6 +179,7 @@ pub fn tokenize(code: &str, file: &str) -> Result<Vec<Token>, String> {
         ( Regex::new(r"^\.\.").unwrap(), Box::new(|_| TokenType::StrAdd) ),
 
         ( Regex::new(r"^::").unwrap(), Box::new(|_| TokenType::DiColon) ),
+        ( Regex::new(r"^:").unwrap(), Box::new(|_| TokenType::Colon) ),
         ( Regex::new(r"^\.").unwrap(), Box::new(|_| TokenType::Dot) ),
         ( Regex::new(r"^,").unwrap(), Box::new(|_| TokenType::Comma) ),
 

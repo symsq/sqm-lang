@@ -1,3 +1,5 @@
+// AI SLOP
+
 pub option TokenType {
     void Whitespace,
     void Comment,
@@ -22,6 +24,7 @@ pub option TokenType {
     void Dot, // .
     void Comma, // ,
     void DiColon, // ::
+    void Colon, // :
     void Set, // =
     void Eql, // ==
     void NEql, // !=
@@ -55,6 +58,8 @@ pub option TokenType {
     void KeyFor,
     void KeyStruct,
     void KeyClass,
+    void KeyMatch,
+    void KeyImpl,
     void KeyMut,
     void KeyBreak,
     void KeyContinue,
@@ -73,7 +78,7 @@ pub struct Token {
     str file;
 }
 
-func void update_position(strv text, &mut us line, &mut us ch) [] {
+func void update_position(str_v text, &mut us line, &mut us ch) [] {
     __cpp {
         for (char c : text) {
             if (c == '\n') {
@@ -86,7 +91,7 @@ func void update_position(strv text, &mut us line, &mut us ch) [] {
     }
 }
 
-func str trim_and_remove_cr(strv sv) [] {
+func str trim_and_remove_cr(str_v sv) [] {
     __cpp {
         size_t start = 0;
         while (start < sv.size() && std::isspace(static_cast<unsigned char>(sv[start]))) {
@@ -107,7 +112,7 @@ func str trim_and_remove_cr(strv sv) [] {
     }
 }
 
-pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
+pub func res<bvec<Token>, str> tokenize(str_v code, str_v file_name) [] {
     __cpp {
         std::string file_str(file_name);
         const std::regex cpp_prefix_re(R"(__cpp\s*\{)");
@@ -125,8 +130,8 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
 
         const std::vector<Rule> rules = {
             { std::regex(R"(\s+)"), simple(TokenType_Whitespace{}) },
-            { std::regex(R"(//[^\n]*)"), simple(TokenType_Comment{}) },
-            { std::regex(R"(/\*[\s\S]*?\*/)"), simple(TokenType_InlineComment{}) },
+            { std::regex(R"(//[^\n]*)"), simple(TokenType_InlineComment{}) },
+            { std::regex(R"(/\*[\s\S]*?\*/)"), simple(TokenType_Comment{}) },
             {
                 std::regex(R"("([^"\\]|\\.)*")"),
                 [](std::string_view text) -> TokenType {
@@ -155,6 +160,8 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
             { std::regex(R"(for\b)"), simple(TokenType_KeyFor{}) },
             { std::regex(R"(struct\b)"), simple(TokenType_KeyStruct{}) },
             { std::regex(R"(class\b)"), simple(TokenType_KeyClass{}) },
+            { std::regex(R"(match\b)"), simple(TokenType_KeyMatch{}) },
+            { std::regex(R"(impl\b)"), simple(TokenType_KeyImpl{}) },
             { std::regex(R"(mut\b)"), simple(TokenType_KeyMut{}) },
             { std::regex(R"(break\b)"), simple(TokenType_KeyBreak{}) },
             { std::regex(R"(continue\b)"), simple(TokenType_KeyContinue{}) },
@@ -196,6 +203,7 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
             { std::regex(R"(\.\.)"), simple(TokenType_StrAdd{}) },
 
             { std::regex(R"(::)"), simple(TokenType_DiColon{}) },
+            { std::regex(R"(:)"), simple(TokenType_Colon{}) },
             { std::regex(R"(\.)"), simple(TokenType_Dot{}) },
             { std::regex(R"(,)"), simple(TokenType_Comma{}) },
 
@@ -208,7 +216,7 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
             { std::regex(R"(!)"), simple(TokenType_Not{}) },
 
             { std::regex(R"(=)"), simple(TokenType_Set{}) },
-            { std::regex(R"($)"), simple(TokenType_Semi{}) },
+            { std::regex(R"(\$)"), simple(TokenType_Dollar{}) },
             { std::regex(R"(;)"), simple(TokenType_Semi{}) },
 
             {
@@ -301,7 +309,9 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
                 }
 
                 if (depth != 0) {
-                    throw std::runtime_error("unclosed cpp block line: " + std::to_string(line) + " char: " + std::to_string(ch));
+                    return std::unexpected(
+                        file_str + ":" + std::to_string(line) + ":" + std::to_string(ch) + " unclosed cpp block"
+                    );
                 }
 
                 std::string_view full_cpp_chunk = cursor.substr(0, body_start + byte_idx + 1);
@@ -346,10 +356,12 @@ pub func res<bvec<Token>, str> tokenize(strv code, strv file_name) [] {
 
             if (!matched) {
                 char next_char = cursor.front();
-                throw std::runtime_error(std::string("unexpected char: '") + next_char + "' line: " + std::to_string(line) + " char: " + std::to_string(ch));
+                return std::unexpected(
+                    file_str + ":" + std::to_string(line) + ":" + std::to_string(ch) + " unexpected char: '" + std::string(1, next_char) + "'"
+                );
             }
         }
 
-        return bvec<Token>{ Token{ TokenType_EOFc{}, line, ch }, std::move(tokens) };
+        return bvec<Token>{ Token{ TokenType_EOFc{}, line, ch, file_str }, std::move(tokens) };
     }
 }

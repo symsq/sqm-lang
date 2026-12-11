@@ -1,18 +1,41 @@
 use "std.sm";
 use "lexer.sm";
+
+
 use "pre_parser/pre_parse.sm";
+use "pre_parser/helpers.sm";
+use "pre_parser/func.sm";
+use "pre_parser/enum_option_struct.sm";
+
 use "type.sm";
 
 func i32 main() [rw_mem, sys] {
-    var str code = read_file("assets/main.sm").value();
+    var str code = read_file("assets/main.sm").expect();
 
-    var bvec<Token> tokens = tokenize(code, "assets/main.sm").value();
+    var bvec<Token> tokens = tokenize(code, "assets/main.sm").expect();
 
     //print_tokens(tokens);
 
-    var avec<PreParserOutput> main_pre_parse_output = pre_parse(&tokens);
+    var avec<PreParserOutput> main_pre_parse_output = pre_parse(&tokens).expect();
 
     print_pre_parser_output(&main_pre_parse_output);
+
+    var mut us i = 0;
+    while (i < main_pre_parse_output.len()) {
+        var op<str> use_bubu = main_pre_parse_output[i].get(PreParserOutput::Use);
+        if (use_bubu.is_some()) {
+            var str us_code = read_file("assets/" .. use_bubu.expect()).expect();
+
+            var bvec<Token> us_tokens = tokenize(us_code, "assets/" .. use_bubu.expect()).expect();
+
+            var avec<PreParserOutput> us_pre_parse_output = pre_parse(&us_tokens).expect();
+
+            print_pre_parser_output(&us_pre_parse_output);
+        }
+
+        i.incr();
+    }
+
 }
 
 
@@ -22,18 +45,54 @@ svec
 rename v to _v
 type alliasing
 debug loging
+infinite loop preventers (like enchure that i is bigger than previous i in while loop and it would only work in debug mode and call panic())
+
+enum assign value
+
+class impl
+
+multiline comments might break line info in tokens to be checked!
 
 */
 
-
-
-
-
-// Helper do zamiany Type na string (dopasuj do swojej struktury Type)
 func str type_to_str(&Type ty) [sys] {
     __cpp {
-        // TODO: Zamień na swoją logikę wypisywania Type
-        return "<Type>";
+        return std::visit([](const auto& val) -> std::string {
+            using T = std::decay_t<decltype(val)>;
+
+            if constexpr (std::is_same_v<T, Type_Standard>) {
+                const auto& [name, is_ref, is_mut] = val.v;
+                std::string prefix = is_ref ? (is_mut ? "&mut " : "&") : "";
+                return prefix + name;
+            }
+            else if constexpr (std::is_same_v<T, Type_Template>) {
+                const auto& [name, is_ref, is_mut, inner] = val.v;
+                std::string prefix = is_ref ? (is_mut ? "&mut " : "&") : "";
+                std::string args_str;
+                for (size_t i = 0; i < inner.size(); ++i) {
+                    args_str += type_to_str(inner[i]);
+                    if (i + 1 < inner.size()) {
+                        args_str += ", ";
+                    }
+                }
+                return prefix + name + "<" + args_str + ">";
+            }
+            else if constexpr (std::is_same_v<T, Type_Truple>) {
+                std::string args_str;
+                for (size_t i = 0; i < val.v.size(); ++i) {
+                    args_str += type_to_str(val.v[i]);
+                    if (i + 1 < val.v.size()) {
+                        args_str += ", ";
+                    }
+                }
+                return "(" + args_str + ")";
+            }
+            else if constexpr (std::is_same_v<T, Type_TypeTemplate>) {
+                return "$" + val.v;
+            }
+
+            return "<UnknownType>";
+        }, ty);
     }
 }
 
@@ -44,17 +103,17 @@ pub func void print_pre_parser_output(&avec<PreParserOutput> outputs) [sys] {
             std::visit([](const auto& node) {
                 using T = std::decay_t<decltype(node)>;
 
-                // 1. CppBlock
                 if constexpr (std::is_same_v<T, PreParserOutput_CppBlock>) {
                     std::cout << "    CppBlock {\n"
                               << "        code: \"" << node.v << "\",\n"
                               << "    },\n";
                 }
-
-                // 2. Func
                 else if constexpr (std::is_same_v<T, PreParserOutput_Func>) {
                     const auto& f = node.v;
                     std::cout << "    Func {\n"
+                              << "        publicc: " << (f.publicc ? "true" : "false") << ",\n"
+                              << "        owner: \"" << f.owner << "\",\n"
+                              << "        implementation: " << (f.implementation.has_value() ? ("Some(" + type_to_str(f.implementation.value()) + ")") : "None") << ",\n"
                               << "        name: \"" << f.name << "\",\n"
                               << "        ret_type: " << type_to_str(f.ret_type) << ",\n"
                               << "        tags: [";
@@ -69,34 +128,31 @@ pub func void print_pre_parser_output(&avec<PreParserOutput> outputs) [sys] {
                                   << (i + 1 < f.args.size() ? ", " : "");
                     }
                     std::cout << "],\n"
-                              << "        body_tokens_count: " << f.body.i_vec.size() << ",\n"
-                              << "    },\n";
-                }
-
-                // 3. Enum
-                else if constexpr (std::is_same_v<T, PreParserOutput_Enum>) {
-                    const auto& e = node.v;
-                    std::cout << "    Enum {\n"
-                              << "        name: \"" << e.name << "\",\n"
-                              << "        type: " << type_to_str(e.type) << ",\n"
-                              << "        elements: [\n";
-                    for (const auto& [el_name, el_val] : e.elements) {
-                        std::cout << "            (\"" << el_name << "\", ";
-                        if (el_val.has_value()) {
-                            std::cout << el_val.value();
-                        } else {
-                            std::cout << "None";
-                        }
-                        std::cout << "),\n";
+                              << "        body: [\n";
+                    for (const auto& tok : f.body.i_vec) {
+                        std::cout << "            " << token_type_to_str(tok.type)
+                                  << " (" << tok.line << ":" << tok.ch << "),\n";
                     }
                     std::cout << "        ],\n"
                               << "    },\n";
                 }
-
-                // 4. Option
+                else if constexpr (std::is_same_v<T, PreParserOutput_Enum>) {
+                    const auto& e = node.v;
+                    std::cout << "    Enum {\n"
+                              << "        publicc: " << (e.publicc ? "true" : "false") << ",\n"
+                              << "        name: \"" << e.name << "\",\n"
+                              << "        type: " << type_to_str(e.type) << ",\n"
+                              << "        elements: [\n";
+                    for (const auto& el_name : e.elements) {
+                        std::cout << "            \"" << el_name << "\",\n";
+                    }
+                    std::cout << "        ],\n"
+                              << "    },\n";
+                }
                 else if constexpr (std::is_same_v<T, PreParserOutput_Option>) {
                     const auto& o = node.v;
                     std::cout << "    Option {\n"
+                              << "        publicc: " << (o.publicc ? "true" : "false") << ",\n"
                               << "        name: \"" << o.name << "\",\n"
                               << "        elements: [\n";
                     for (const auto& [el_ty, el_name] : o.elements) {
@@ -105,11 +161,10 @@ pub func void print_pre_parser_output(&avec<PreParserOutput> outputs) [sys] {
                     std::cout << "        ],\n"
                               << "    },\n";
                 }
-
-                // 5. Struct
                 else if constexpr (std::is_same_v<T, PreParserOutput_Struct>) {
                     const auto& s = node.v;
                     std::cout << "    Struct {\n"
+                              << "        publicc: " << (s.publicc ? "true" : "false") << ",\n"
                               << "        name: \"" << s.name << "\",\n"
                               << "        elements: [\n";
                     for (const auto& [el_ty, el_name] : s.elements) {
@@ -117,6 +172,9 @@ pub func void print_pre_parser_output(&avec<PreParserOutput> outputs) [sys] {
                     }
                     std::cout << "        ],\n"
                               << "    },\n";
+                }
+                else if constexpr (std::is_same_v<T, PreParserOutput_Use>) {
+                    std::cout << "    Use(\"" << node.v << "\"),\n";
                 }
             }, item);
         }
@@ -151,9 +209,11 @@ func str token_type_to_str(&TokenType ty) [sys] {
             if constexpr (std::is_same_v<T, TokenType_ArrowOpen>)     return "ArrowOpen";
             if constexpr (std::is_same_v<T, TokenType_ArrowClose>)    return "ArrowClose";
             if constexpr (std::is_same_v<T, TokenType_Semi>)          return "Semi";
+            if constexpr (std::is_same_v<T, TokenType_Dollar>)        return "Dollar";
             if constexpr (std::is_same_v<T, TokenType_Dot>)           return "Dot";
             if constexpr (std::is_same_v<T, TokenType_Comma>)         return "Comma";
             if constexpr (std::is_same_v<T, TokenType_DiColon>)       return "DiColon";
+            if constexpr (std::is_same_v<T, TokenType_Colon>)         return "Colon";
             if constexpr (std::is_same_v<T, TokenType_Set>)           return "Set";
             if constexpr (std::is_same_v<T, TokenType_Eql>)           return "Eql";
             if constexpr (std::is_same_v<T, TokenType_NEql>)          return "NEql";
@@ -188,6 +248,8 @@ func str token_type_to_str(&TokenType ty) [sys] {
             if constexpr (std::is_same_v<T, TokenType_KeyFor>)      return "KeyFor";
             if constexpr (std::is_same_v<T, TokenType_KeyStruct>)   return "KeyStruct";
             if constexpr (std::is_same_v<T, TokenType_KeyClass>)    return "KeyClass";
+            if constexpr (std::is_same_v<T, TokenType_KeyMatch>)    return "KeyMatch";
+            if constexpr (std::is_same_v<T, TokenType_KeyImpl>)     return "KeyImpl";
             if constexpr (std::is_same_v<T, TokenType_KeyMut>)      return "KeyMut";
             if constexpr (std::is_same_v<T, TokenType_KeyBreak>)    return "KeyBreak";
             if constexpr (std::is_same_v<T, TokenType_KeyContinue>) return "KeyContinue";
@@ -204,27 +266,22 @@ func str token_type_to_str(&TokenType ty) [sys] {
 }
 
 func void print_tokens(bvec<Token> tokens) [sys] {
-    __cpp {
-        std::cout << "[\n";
-        for (const auto& tok : tokens.i_vec) {
-            std::cout << "    Token {\n"
-                      << "        type: " << token_type_to_str(tok.type) << ",\n"
-                      << "        line: " << tok.line << ",\n"
-                      << "        ch: " << tok.ch << ",\n"
-                      << "    },\n";
-        }
-        std::cout << "]\n";
+    println("[");
+    var mut us i = 0;
+    while (i < tokens.len()) {
+        var Token tok = tokens[i];
+        print_token(&tok);
+        i.incr();
     }
+    println("]");
 }
 
-pub func void print_token(&Token token) [] {
-    __cpp {
-        std::cout << "    Token {\n"
-            << "        type: " << token_type_to_str(token.type) << ",\n"
-            << "        line: " << token.line << ",\n"
-            << "        char: " << token.ch << ",\n"
-            << "        file: " << token.file << ",\n"
-            << "    },\n";
-    }
-    
+pub func void print_token(&Token token) [sys] {
+    var TokenType tok_ty = token.type;
+    println("    Token {");
+    println("        type: " .. token_type_to_str(&tok_ty) .. ",");
+    println("        line: " .. token.line.to_str() .. ",");
+    println("        char: " .. token.ch.to_str() .. ",");
+    println("        file: " .. token.file .. ",");
+    println("    },");
 }

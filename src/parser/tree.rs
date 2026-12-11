@@ -42,6 +42,8 @@ pub enum ASTFuncEXPR {
     Range((bool, Box<ASTFuncEXPR>, Box<ASTFuncEXPR>)),
     TypeDicolon((Type, String)),
     OptionInit((Type, String, Vec<ASTFuncEXPR>)),
+    StructInit((Type, Vec<(String, ASTFuncEXPR)>)),
+    Tuple(Vec<ASTFuncEXPR>),
     Int(u64),
     Float(f64),
     Stringc(String),
@@ -183,31 +185,72 @@ fn parse_prefix(
     tokens: &[Token],
     pre_parser_outputs: &[PreParserOutput],
 ) -> Result<(ASTFuncEXPR, bool), String> {
-    // 1. Spekulatywne sprawdzenie `Typ::Członek` (np. `TokenType::KeyElse` lub `Vec<i32>::new`)
+    // 1. Spekulatywne sprawdzenie `Typ::Członek` LUB `Typ { pole: wartosc, ... }`
     let mut tmp_i = *i;
-if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
-    if matches!(peek(&tmp_i, tokens).map(|t| &t.ty), Some(TokenType::DiColon)) {
-        *i = tmp_i + 1; // zatwierdzamy typ i przeskakujemy `::`
+    if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
+        // Przypadek A: `Typ::Członek` lub `Typ::Wariant { ... }`
+        if matches!(peek(&tmp_i, tokens).map(|t| &t.ty), Some(TokenType::DiColon)) {
+            *i = tmp_i + 1; // zatwierdzamy typ i przeskakujemy `::`
 
-        let member_tok = advance(i, tokens, "nazwy po '::'")?;
-        let member_name = match member_tok.ty {
-            TokenType::Name(n) => n,
-            _ => {
-                return Err(format!(
-                    "Po '::' oczekiwano nazwy, znaleziono:\n{:#?}",
-                    member_tok
-                ))
+            let member_tok = advance(i, tokens, "nazwy po '::'")?;
+            let member_name = match member_tok.ty {
+                TokenType::Name(n) => n,
+                _ => {
+                    return Err(format!(
+                        "Po '::' oczekiwano nazwy, znaleziono:\n{:#?}",
+                        member_tok
+                    ))
+                }
+            };
+
+            // Jeśli po `Typ::Wariant` pojawia się `{ ... }`, parsujemy argumenty wewnątrz klamer
+            if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyOpen)) {
+                *i += 1; // pomiń '{'
+                let mut fields = Vec::new();
+
+                while !matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyClose) | None) {
+                    let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+                    fields.push(expr);
+
+                    if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
+                        *i += 1;
+                    } else {
+                        break;
+                    }
+                }
+
+                expect_token(i, tokens, TokenType::FancyClose)?;
+                return Ok((
+                    ASTFuncEXPR::OptionInit((parsed_type, member_name, fields)),
+                    false,
+                ));
             }
-        };
 
-        // Jeśli po `Typ::Wariant` pojawia się `{ ... }`, parsujemy argumenty wewnątrz klamer
-        if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyOpen)) {
-            *i += 1; // pomiń '{'
+            return Ok((ASTFuncEXPR::TypeDicolon((parsed_type, member_name)), false));
+        }
+
+        // Przypadek B: Inicjalizacja struktury `Typ { pole: wartosc, ... }`
+        if matches!(peek(&tmp_i, tokens).map(|t| &t.ty), Some(TokenType::FancyOpen)) {
+            *i = tmp_i + 1; // zatwierdzamy typ i przeskakujemy '{'
             let mut fields = Vec::new();
 
             while !matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::FancyClose) | None) {
+                let field_tok = advance(i, tokens, "nazwy pola struktury")?;
+                let field_name = match field_tok.ty {
+                    TokenType::Name(n) => n,
+                    _ => {
+                        return Err(format!(
+                            "Oczekiwano nazwy pola struktury, znaleziono:\n{:#?}",
+                            field_tok
+                        ))
+                    }
+                };
+
+                // UWAGA: Jeśli pojedynczy dwukropek `:` ma u Ciebie inną nazwę niż `TokenType::Colon`, podmień ją tutaj
+                expect_token(i, tokens, TokenType::Colon)?;
+
                 let (expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
-                fields.push(expr);
+                fields.push((field_name, expr));
 
                 if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
                     *i += 1;
@@ -217,15 +260,9 @@ if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
             }
 
             expect_token(i, tokens, TokenType::FancyClose)?;
-            return Ok((
-                ASTFuncEXPR::OptionInit((parsed_type, member_name, fields)),
-                false,
-            ));
+            return Ok((ASTFuncEXPR::StructInit((parsed_type, fields)), false));
         }
-
-        return Ok((ASTFuncEXPR::TypeDicolon((parsed_type, member_name)), false));
     }
-}
 
     // 2. Standardowe parsowanie liści i prefiksów
     let tok = advance(i, tokens, "wyrażenia")?;
@@ -262,7 +299,8 @@ if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
                 false,
             ))
         }
-        // Referencja &x lub &mut x (sprawdź w lexerze, czy '&' to TokenType::BAnd czy TokenType::Ref)
+
+        // Referencja &x lub &mut x
         TokenType::BAnd => {
             let is_mut = matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::KeyMut));
             if is_mut {
@@ -286,11 +324,39 @@ if let Ok(parsed_type) = Type::parse_type(&mut tmp_i, tokens) {
             ))
         }
 
-        // Nawiasy `( ... )`
+        // Nawiasy `( ... )` – pojedyncze wyrażenie LUB krotka `(a, b, ...)`
         TokenType::PrencOpen => {
-            let (expr, is_str) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
-            expect_token(i, tokens, TokenType::PrencClose)?;
-            Ok((expr, is_str))
+            // Obsługa pustej krotki `()`
+            if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::PrencClose)) {
+                *i += 1;
+                return Ok((ASTFuncEXPR::Tuple(Vec::new()), false));
+            }
+
+            let (first_expr, first_is_str) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+
+            // Jeśli po pierwszym wyrażeniu jest przecinek -> parsujemy krotkę
+            if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
+                let mut elements = vec![first_expr];
+
+                while matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::Comma)) {
+                    *i += 1; // pomiń ','
+
+                    // Pozwól na opcjonalny przecinek na końcu np. `(a, b,)`
+                    if matches!(peek(i, tokens).map(|t| &t.ty), Some(TokenType::PrencClose)) {
+                        break;
+                    }
+
+                    let (next_expr, _) = parse_expr_bp(i, tokens, pre_parser_outputs, 0)?;
+                    elements.push(next_expr);
+                }
+
+                expect_token(i, tokens, TokenType::PrencClose)?;
+                Ok((ASTFuncEXPR::Tuple(elements), false))
+            } else {
+                // Brak przecinka -> zwykłe nawiasy grupujące `(expr)`
+                expect_token(i, tokens, TokenType::PrencClose)?;
+                Ok((first_expr, first_is_str))
+            }
         }
 
         _ => Err(format!("Nieoczekiwany token w wyrażeniu:\n{:#?}", tok)),

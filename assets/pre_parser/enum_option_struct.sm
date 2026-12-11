@@ -1,0 +1,133 @@
+pub func res<PreParserEnum, str> pre_parse_enum(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
+    i.incr();
+
+    var Type enum_type = parse_type(tokens, i).unwrap("pre_parse_enum: ");
+
+    if (tokens[i].type.is(TokenType::FancyOpen)) { 
+        ret err(token_error_log(&tokens[i], "pre_parser_enum", "got \"{\" when enum name was expected; mabe you forgot to add an enum type;
+    examples of correct enum declaration: 
+    1: enum u32 Foo { Foo1, Foo2, Foo3 }")); 
+    }
+
+    var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_enum", "use: expected \"name\""));
+    i.incr();
+
+    if (!tokens[i].type.is(TokenType::FancyOpen)) { 
+        ret err(token_error_log(&tokens[i], "pre_parser_enum", "expected \"{\" for body")); 
+    }
+    i.incr();
+
+    var mut avec<str> elements = avec<str>::new;
+    if (tokens[i].type.is(TokenType::FancyClose)) {
+        token_warn_log(&tokens[i], "pre_parser_enum", "enum has no elements");
+    } else {
+        while (true) {
+            var str element_name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_enum", "use: expected \"name\" in enum elements"));
+            i.incr();
+
+            elements.push(element_name);
+
+            if (tokens[i].type.is(TokenType::Comma)) { 
+                i.incr();
+            } else if (tokens[i].type.is(TokenType::FancyClose)) { 
+                break;
+            } else {
+                ret err(token_error_log(&tokens[i], "pre_parse_enum", "use: expected \",\" or \"}\" in enum elements"));
+            }
+        }
+    }
+    i.incr();
+
+    ret ok(PreParserEnum {
+        publicc: publicised_step != PublicisedStep::Off,
+        owner: tokens[0].file,
+        name: name,
+        type: enum_type,
+        elements: elements
+    });
+}
+
+pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
+    i.incr();
+
+    var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_option", "use: expected \"name\""));
+    i.incr();
+
+    if (!tokens[i].type.is(TokenType::FancyOpen)) { 
+        ret err(token_error_log(&tokens[i], "pre_parser_option", "expected \"{\" for body")); 
+    }
+    i.incr();
+
+    var mut avec<(Type, str)> elements = avec<(Type, str)>::new;
+    if (tokens[i].type.is(TokenType::FancyClose)) {
+        token_warn_log(&tokens[i], "pre_parser_option", "enum has no elements");
+    } else {
+        while (true) {
+            var Type element_type = parse_type(tokens, i).unwrap("pre_parse_option: ");
+
+            var str element_name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parser_option", "use: expected \"name\" in enum elements"));
+            i.incr();
+
+            elements.push((element_type, element_name));
+
+            if (tokens[i].type.is(TokenType::Comma)) { 
+                i.incr();
+            } else if (tokens[i].type.is(TokenType::FancyClose)) { 
+                break;
+            } else {
+                ret err(token_error_log(&tokens[i], "pre_parser_option", "use: expected \",\" or \"}\" in enum elements"));
+            }
+        }
+    }
+    i.incr();
+
+    ret ok(PreParserOption {
+        publicc: publicised_step != PublicisedStep::Off,
+        owner: tokens[0].file,
+        name: name,
+        elements: elements
+    });
+}
+
+
+pub func res<PreParserStruct, str> pre_parse_struct(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
+    i.incr();
+
+    var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_option", "use: expected \"name\""));
+    i.incr();
+
+    if (!tokens[i].type.is(TokenType::FancyOpen)) { 
+        ret err(token_error_log(&tokens[i], "pre_parser_option", "expected \"{\" for body")); 
+    }
+    i.incr();
+
+    var mut avec<(Type, str)> elements = avec<(Type, str)>::new;
+    if (tokens[i].type.is(TokenType::FancyClose)) {
+        token_warn_log(&tokens[i], "pre_parser_option", "enum has no elements");
+    } else {
+        while (true) {
+            var Type element_type = parse_type(tokens, i).unwrap("pre_parse_struct: ");
+
+            var str element_name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parser_option", "use: expected \"name\" in enum elements"));
+            i.incr();
+
+            elements.push((element_type, element_name));
+
+            if (!tokens[i].type.is(TokenType::Semi)) { ret err(token_error_log(&tokens[i], "pre_parser_func", "expected \";\" in struct elements")); }
+
+            i.incr();
+
+            if (tokens[i].type.is(TokenType::FancyClose)) { 
+                break;
+            }
+        }
+    }
+    i.incr();
+
+    ret ok(PreParserStruct {
+        publicc: publicised_step != PublicisedStep::Off,
+        owner: tokens[0].file,
+        name: name,
+        elements: elements
+    });
+}

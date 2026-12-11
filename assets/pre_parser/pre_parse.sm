@@ -1,5 +1,5 @@
 struct PreParserFunc {
-    bool public;
+    bool publicc;
     str owner;
     op<Type> implementation;
     str name;
@@ -10,75 +10,102 @@ struct PreParserFunc {
 }
 
 struct PreParserEnum {
+    bool publicc;
+    str owner;
     str name;
     Type type;
-    avec<(str, op<i64>)> elements;
+    avec<str> elements;
 }
 
 struct PreParserOption {
+    bool publicc;
+    str owner;
     str name;
     avec<(Type, str)> elements;
 }
 
 struct PreParserStruct {
+    bool publicc;
+    str owner;
     str name;
     avec<(Type, str)> elements;
 }
 
+enum u8 PreParserClassVaribleVisibility {
+    RW,
+    R,
+    W,
+    Private
+}
+
+struct PreParserClass {
+    bool publicc;
+    str owner;
+    str name;
+    avec<(PreParserClassVaribleVisibility, Type, str)> elements;
+}
+
 option PreParserOutput {
-    str CppBlock,
-    PreParserFunc Func,
+    str CppBlock, // DONE
+    PreParserFunc Func, // DONE
     PreParserEnum Enum,
     PreParserOption Option,
-    PreParserStruct Struct
+    PreParserStruct Struct,
+    PreParserClass Class,
+    str Use // DONE
 }
 
-enum u8 PublicisedStep {
-    KeySet,
-    KeyUse,KeyEnum
-    Off
-}
-
-func impl PublicisedStep void step(&mut Self this) [rw_mem, arg_mem] {
-    if (this == PublicisedStep::KeySet) {
-        this == PublicisedStep::KeyUse;
-    } else {
-        this == PublicisedStep::Off;
-    }
-} 
-
-func void pre_parser_error(&Token token, str message) [] {
-    panic("pre_parse: " .. token.file .. ":" .. token.line.to_str() .. ":" .. token.ch.to_str() .. " tokenData: " .. token_type_to_str(token.type) .. " message: " .. message);
-}
-
-pub func avec<PreParserOutput> pre_parse(&bvec<Token> tokens) [] {
+pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
     var mut avec<PreParserOutput> output = avec<PreParserOutput>::new;
 
-    var mut i32 i = 0;
+    var mut us i = 0;
 
     var mut PublicisedStep publicised_step = PublicisedStep::Off;
 
     while (!tokens[i].type.is(TokenType::EOFc)) {
         match (tokens[i].type) {
             TokenType::KeyPub() {
+                i.incr();
+
                 if (publicised_step != PublicisedStep::Off) {
-                    println("axcesive pub");
-                    print_token(&tokens[i]);
+                    token_warn_log(&tokens[i], "pre_parse", "axcesive pub");
                 }
                 publicised_step = PublicisedStep::KeySet;
             }
             TokenType::CppBlock(&str code) {
+                i.incr();
+
                 output.push(PreParserOutput::CppBlock { code.clone() });
             }
+            TokenType::KeyUse() {
+                i.incr();
+
+                var str file = tokens[i].type.get(TokenType::String).unwrap(token_error_log(&tokens[i], "pre_parse", "use: expected \"string\""));
+                i.incr();
+
+                if (tokens[i].type.is(TokenType::Semi)) { i.incr(); } else { token_warn_log(tokens[i], "pre_parse", "use expected \";\""); }
+
+                output.push(PreParserOutput::Use { file });
+            }
+            TokenType::KeyFunc() {
+                output.push(PreParserOutput::Func { pre_parse_func(tokens, &mut i, publicised_step.clone()).unwrap() });
+            }
+            TokenType::KeyEnum() {
+                output.push(PreParserOutput::Enum { pre_parse_enum(tokens, &mut i, publicised_step.clone()).unwrap() });
+            }
+            TokenType::KeyOption() {
+                output.push(PreParserOutput::Option { pre_parse_option(tokens, &mut i, publicised_step.clone()).unwrap() });
+            }
+            TokenType::KeyStruct() {
+                output.push(PreParserOutput::Struct { pre_parse_struct(tokens, &mut i, publicised_step.clone()).unwrap() });
+            }
             else() {
-                pre_parser_error(&tokens[i], "i dont know that");
+                ret err(token_error_log(&tokens[i], "pre_parse", "i dont know that"));
             }
         };
 
         publicised_step.step();
-
-        i += 1;
     }
 
-    ret output;
+    ret ok(output);
 }

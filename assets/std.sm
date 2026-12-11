@@ -4,22 +4,31 @@ __cpp {
 
 #include "../assets/pch.h"
 
+// AI SLOP
+
+template<typename T>
+class avec;
+
 template<typename T>
 class bvec;
 
 template<typename T>
-class avecv final {
-public:
-    constexpr avecv() noexcept = default;
+class bvec_v;
 
-    constexpr avecv(std::span<const T> span) noexcept
+template<typename T>
+class avec_v final {
+public:
+    constexpr avec_v() noexcept = default;
+
+    constexpr avec_v(std::span<const T> span) noexcept
         : i_span{ span }
     {}
 
     template <typename Range>
         requires std::ranges::contiguous_range<Range>
-              && (!std::same_as<std::remove_cvref_t<Range>, avecv>)
-    constexpr avecv(const Range& r) noexcept
+              && (!std::same_as<std::remove_cvref_t<Range>, avec_v>)
+              && (!std::same_as<std::remove_cvref_t<Range>, bvec_v<T>>)
+    constexpr avec_v(const Range& r) noexcept
         : i_span{ r }
     {}
     
@@ -28,7 +37,7 @@ public:
     }
 
     template <typename Start, typename Bound>
-    constexpr avecv<T> get(std::ranges::iota_view<Start, Bound> range) const noexcept {
+    constexpr avec_v<T> get(std::ranges::iota_view<Start, Bound> range) const noexcept {
         const std::size_t span_size = i_span.size();
 
         std::size_t s = 0;
@@ -46,13 +55,17 @@ public:
         }
 
         if (s >= span_size || e <= s) {
-            return avecv<T>{};
+            return avec_v<T>{};
         }
         if (e > span_size) {
             e = span_size;
         }
 
-        return avecv<T>{ i_span.subspan(s, e - s) };
+        return avec_v<T>{ i_span.subspan(s, e - s) };
+    }
+
+    avec<T> to_avec() const {
+        return avec<T>(std::vector<T>(i_span.begin(), i_span.end()));
     }
 
     bvec<T> to_bvec(T outside) const {
@@ -61,6 +74,10 @@ public:
 
     bvec<T> to_bvec() const requires std::default_initializable<T> {
         return bvec<T>(T{}, std::vector<T>(i_span.begin(), i_span.end()));
+    }
+
+    bvec_v<T> to_bvec_v(T outside) const noexcept(std::is_nothrow_move_constructible_v<T>) {
+        return bvec_v<T>(i_span, std::move(outside));
     }
 
     constexpr std::size_t len() const noexcept { return i_span.size(); }
@@ -72,6 +89,223 @@ public:
     constexpr auto end() const noexcept { return i_span.end(); }
 
     std::span<const T> i_span;
+};
+
+template<typename T>
+class bvec_v final {
+public:
+    explicit bvec_v(T outside) noexcept(std::is_nothrow_move_constructible_v<T>)
+        : i_span{}
+        , i_outside{ std::move(outside) }
+    {}
+
+    bvec_v(std::span<const T> span, T outside) noexcept(std::is_nothrow_move_constructible_v<T>)
+        : i_span{ span }
+        , i_outside{ std::move(outside) }
+    {}
+
+    template <typename Range>
+        requires std::ranges::contiguous_range<Range>
+              && (!std::same_as<std::remove_cvref_t<Range>, bvec_v>)
+    bvec_v(const Range& r, T outside) noexcept(std::is_nothrow_move_constructible_v<T>)
+        : i_span{ r }
+        , i_outside{ std::move(outside) }
+    {}
+
+    template <std::integral Idx>
+    const T& get(Idx index) const noexcept {
+        if constexpr (std::signed_integral<Idx>) {
+            if (index < 0) {
+                return i_outside;
+            }
+        }
+
+        const std::size_t u_index = static_cast<std::size_t>(index);
+        if (u_index >= i_span.size()) {
+            return i_outside;
+        }
+
+        return i_span[u_index];
+    }
+
+    template <typename Start, typename Bound>
+    bvec_v<T> get(std::ranges::iota_view<Start, Bound> range) const {
+        const std::size_t span_size = i_span.size();
+
+        std::size_t s = 0;
+        if constexpr (std::signed_integral<Start>) {
+            s = (*range.begin() < 0) ? 0 : static_cast<std::size_t>(*range.begin());
+        } else {
+            s = static_cast<std::size_t>(*range.begin());
+        }
+
+        std::size_t e = 0;
+        if constexpr (std::signed_integral<Bound>) {
+            e = (*range.end() < 0) ? 0 : static_cast<std::size_t>(*range.end());
+        } else {
+            e = static_cast<std::size_t>(*range.end());
+        }
+
+        if (s >= span_size || e <= s) {
+            return bvec_v<T>{ i_outside };
+        }
+        if (e > span_size) {
+            e = span_size;
+        }
+
+        return bvec_v<T>{ i_span.subspan(s, e - s), i_outside };
+    }
+
+    void set_outside(T outside) noexcept(std::is_nothrow_move_assignable_v<T>) {
+        i_outside = std::move(outside);
+    }
+
+    bvec_v<T> with_outside(T outside) const noexcept(std::is_nothrow_move_constructible_v<T>) {
+        return bvec_v<T>{ i_span, std::move(outside) };
+    }
+
+    bvec<T> to_bvec() const {
+        return bvec<T>(i_outside, std::vector<T>(i_span.begin(), i_span.end()));
+    }
+
+    bvec<T> to_bvec(T custom_outside) const {
+        return bvec<T>(std::move(custom_outside), std::vector<T>(i_span.begin(), i_span.end()));
+    }
+
+    constexpr avec_v<T> to_avec_v() const noexcept {
+        return avec_v<T>{ i_span };
+    }
+
+    constexpr std::size_t len() const noexcept { return i_span.size(); }
+    constexpr std::size_t size() const noexcept { return i_span.size(); }
+    constexpr bool empty() const noexcept { return i_span.empty(); }
+
+    constexpr const T* data() const noexcept { return i_span.data(); }
+    constexpr auto begin() const noexcept { return i_span.begin(); }
+    constexpr auto end() const noexcept { return i_span.end(); }
+
+    constexpr const T& outside() const noexcept { return i_outside; }
+
+    std::span<const T> i_span;
+    T i_outside;
+};
+
+// ==========================================
+// 4. avec (właściciel danych bez outside)
+// ==========================================
+template<typename T>
+class avec final {
+public:
+    constexpr avec() noexcept = default;
+
+    explicit avec(std::vector<T> vec) noexcept
+        : i_vec{ std::move(vec) }
+    {}
+
+    avec(std::initializer_list<T> init)
+        : i_vec{ init }
+    {}
+
+    // Wsparcie dla składni avec<T>::new w transpilatorze
+    static avec<T> make_new() noexcept {
+        return avec<T>{};
+    }
+
+    template <std::integral Idx>
+    constexpr const T& get(Idx index) const noexcept {
+        return i_vec[static_cast<std::size_t>(index)];
+    }
+
+    template <std::integral Idx>
+    constexpr T& get(Idx index) noexcept {
+        return i_vec[static_cast<std::size_t>(index)];
+    }
+
+    template <typename Start, typename Bound>
+    constexpr avec_v<T> get(std::ranges::iota_view<Start, Bound> range) const noexcept {
+        const std::size_t vec_size = i_vec.size();
+
+        std::size_t s = 0;
+        if constexpr (std::signed_integral<Start>) {
+            s = (*range.begin() < 0) ? 0 : static_cast<std::size_t>(*range.begin());
+        } else {
+            s = static_cast<std::size_t>(*range.begin());
+        }
+
+        std::size_t e = 0;
+        if constexpr (std::signed_integral<Bound>) {
+            e = (*range.end() < 0) ? 0 : static_cast<std::size_t>(*range.end());
+        } else {
+            e = static_cast<std::size_t>(*range.end());
+        }
+
+        if (s >= vec_size || e <= s) {
+            return avec_v<T>{};
+        }
+        if (e > vec_size) {
+            e = vec_size;
+        }
+
+        return avec_v<T>{ std::span<const T>(i_vec.data() + s, e - s) };
+    }
+
+    template <std::integral Idx>
+    constexpr void set(Idx index, T value) {
+        i_vec[static_cast<std::size_t>(index)] = std::move(value);
+    }
+
+    void push(T value) {
+        i_vec.push_back(std::move(value));
+    }
+
+    void push_back(T value) {
+        i_vec.push_back(std::move(value));
+    }
+
+    void clear() noexcept {
+        i_vec.clear();
+    }
+
+    constexpr avec_v<T> view() const noexcept {
+        return avec_v<T>{ std::span<const T>(i_vec.data(), i_vec.size()) };
+    }
+
+    // Pozwala przekazać avec<T> w miejsce oczekujące avec_v<T>
+    constexpr operator avec_v<T>() const noexcept {
+        return view();
+    }
+
+    bvec<T> to_bvec(T outside) const {
+        return bvec<T>(std::move(outside), i_vec);
+    }
+
+    bvec<T> to_bvec() const requires std::default_initializable<T> {
+        return bvec<T>(T{}, i_vec);
+    }
+
+    template <std::integral Idx>
+    constexpr const T& operator[](Idx index) const noexcept {
+        return i_vec[static_cast<std::size_t>(index)];
+    }
+
+    template <std::integral Idx>
+    constexpr T& operator[](Idx index) noexcept {
+        return i_vec[static_cast<std::size_t>(index)];
+    }
+
+    constexpr std::size_t len() const noexcept { return i_vec.size(); }
+    constexpr std::size_t size() const noexcept { return i_vec.size(); }
+    constexpr bool empty() const noexcept { return i_vec.empty(); }
+
+    constexpr const T* data() const noexcept { return i_vec.data(); }
+    constexpr T* data() noexcept { return i_vec.data(); }
+
+    constexpr auto begin() const noexcept { return i_vec.begin(); }
+    constexpr auto end() const noexcept { return i_vec.end(); }
+    constexpr auto begin() noexcept { return i_vec.begin(); }
+    constexpr auto end() noexcept { return i_vec.end(); }
+
+    std::vector<T> i_vec;
 };
 
 template<typename T>
@@ -104,7 +338,7 @@ public:
     }
 
     template <typename Start, typename Bound>
-    constexpr avecv<T> get(std::ranges::iota_view<Start, Bound> range) const noexcept {
+    bvec_v<T> get(std::ranges::iota_view<Start, Bound> range) const {
         const std::size_t vec_size = i_vec.size();
 
         std::size_t s = 0;
@@ -122,13 +356,13 @@ public:
         }
 
         if (s >= vec_size || e <= s) {
-            return avecv<T>{};
+            return bvec_v<T>{ i_outside };
         }
         if (e > vec_size) {
             e = vec_size;
         }
 
-        return avecv<T>{ std::span<const T>(i_vec.data() + s, e - s) };
+        return bvec_v<T>{ std::span<const T>(i_vec.data() + s, e - s), i_outside };
     }
 
     template <std::integral Idx>
@@ -141,6 +375,18 @@ public:
         if (u_index < i_vec.size()) {
             i_vec[u_index] = std::move(value);
         }
+    }
+
+    void set_outside(T outside) noexcept(std::is_nothrow_move_assignable_v<T>) {
+        i_outside = std::move(outside);
+    }
+
+    bvec_v<T> view() const {
+        return bvec_v<T>{ std::span<const T>(i_vec.data(), i_vec.size()), i_outside };
+    }
+
+    operator bvec_v<T>() const {
+        return view();
     }
 
     void push(T value) {
@@ -169,10 +415,25 @@ public:
     T i_outside;
 };
 
+inline std::string operator+(const std::string& lhs, std::string_view rhs) {
+    std::string res;
+    res.reserve(lhs.size() + rhs.size());
+    res.append(lhs);
+    res.append(rhs);
+    return res;
+}
+
+inline std::string operator+(std::string_view lhs, const std::string& rhs) {
+    std::string res;
+    res.reserve(lhs.size() + rhs.size());
+    res.append(lhs);
+    res.append(rhs);
+    return res;
+}
 
 }
 
-pub func res<str, str> read_file(str path) [sys] {
+pub func res<str, str> read_file(str_v path) [sys] {
     __cpp {
         std::ifstream file(std::string(path), std::ios::binary);
         
@@ -190,7 +451,7 @@ pub func res<str, str> read_file(str path) [sys] {
     }
 }
 
-pub func void panic(str info) [] {
+pub func void panic(str_v info) [] {
     __cpp {
         std::cout << info << "\n";
         std::abort();
