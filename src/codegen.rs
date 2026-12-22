@@ -243,6 +243,16 @@ fn gen_type(ty: &Type) -> String {
             format!("std::expected<{}>", inner.join(", "))
         }
 
+        "up" => {
+            let inner: Vec<String> = ty.templating.iter().map(gen_type).collect();
+            format!("std::unique_ptr<{}>", inner.join(", "))
+        }
+
+        "sp" => {
+            let inner: Vec<String> = ty.templating.iter().map(gen_type).collect();
+            format!("std::shared_ptr<{}>", inner.join(", "))
+        }
+
         other => {
             if ty.templating.is_empty() {
                 other.to_string()
@@ -521,7 +531,7 @@ fn gen_stmt(
             None => "return;".to_string(),
         },
         ASTFuncSTMT::Var((ty, is_mut, name, init)) => {
-            let const_prefix = if *is_mut { "" } else { "const " };
+            let const_prefix = if *is_mut || ty.is_ref { "" } else { "const " };
             match init {
                 Some(e) => format!(
                     "{}{} {} = {};",
@@ -696,6 +706,13 @@ fn gen_expr(expr: &ASTFuncEXPR, current_func: &ASTFunc, funcs: &[ASTFunc], ast: 
                 );
             }
 
+            if callee == "up" && target.is_none() && args.len() == 1 {
+                return format!(
+                    "([&]() {{ auto _up_val = std::move({}); return std::make_unique<std::decay_t<decltype(_up_val)>>(std::move(_up_val)); }}())",
+                    gen_expr(&args[0], current_func, funcs, ast)
+                );
+            }
+
             if callee == "none" && target.is_none() && args.len() == 0 {
                 return "std::nullopt".to_string();
             }
@@ -809,7 +826,7 @@ fn gen_expr(expr: &ASTFuncEXPR, current_func: &ASTFunc, funcs: &[ASTFunc], ast: 
                 if callee == "push" {
                     let args_str: Vec<String> = args
                         .iter()
-                        .map(|a| gen_expr(a, current_func, funcs, ast))
+                        .map(|a| format!("std::move({})", gen_expr(a, current_func, funcs, ast)))
                         .collect();
                     return format!(
                         "{}.push_back({})",

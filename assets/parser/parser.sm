@@ -1,0 +1,55 @@
+
+struct ParserFunc [] {
+    bool publicc;
+    str owner;
+    op<Type> implementation;
+    str name;
+    Type ret_type;
+    avec<(Type, str)> args;
+    avec<str> tags;
+    avec<ParserFuncSTMT> body; 
+}
+
+option ParserOutput [] {
+    str CppBlock,
+    ParserFunc Func,
+    PreParserEnum Enum,
+    PreParserOption Option,
+    PreParserStruct Struct,
+    PreParserClass Class
+}
+
+pub func res<avec<ParserOutput>, str> parse(&avec<PreParserOutput> pre_parser_output) [] {
+    var mut avec<ParserOutput> output = avec<ParserOutput>::new;
+    output.reserve(pre_parser_output.len());
+
+    var mut us i = 0;
+    while (i < pre_parser_output.len()) {
+        match (pre_parser_output[i]) {
+            PreParserOutput::CppBlock(&str cppblock_data) {
+                output.push(ParserOutput::CppBlock { cppblock_data.clone() });
+            }
+            PreParserOutput::Func(&PreParserFunc func_data) {
+                output.push(ParserOutput::Func { parse_func(func_data).unwrap() });
+            }
+            PreParserOutput::Enum(&PreParserEnum enum_data) {
+                output.push(ParserOutput::Enum { enum_data.clone() });
+            }
+            PreParserOutput::Option(&PreParserOption option_data) {
+                output.push(ParserOutput::Option { option_data.clone() });
+            }
+            PreParserOutput::Struct(&PreParserStruct struct_data) {
+                output.push(ParserOutput::Struct { struct_data.clone() });
+            }
+            PreParserOutput::Class(&PreParserClass class_data) {
+                ret err("parse: not implemented yet: class");
+            }
+            PreParserOutput::Use(&str use_data) {
+            }
+        };
+
+        i.incr();
+    }
+
+    ret ok(output);
+}

@@ -1,4 +1,5 @@
-struct PreParserFunc {
+
+struct PreParserFunc [] {
     bool publicc;
     str owner;
     op<Type> implementation;
@@ -9,50 +10,53 @@ struct PreParserFunc {
     bvec<Token> body;
 }
 
-struct PreParserEnum {
+struct PreParserEnum [] {
     bool publicc;
     str owner;
     str name;
     Type type;
     avec<str> elements;
+    avec<str> tags;
 }
 
-struct PreParserOption {
+struct PreParserOption [] {
     bool publicc;
     str owner;
     str name;
     avec<(Type, str)> elements;
+    avec<str> tags;
 }
 
-struct PreParserStruct {
+struct PreParserStruct [] {
     bool publicc;
     str owner;
     str name;
     avec<(Type, str)> elements;
+    avec<str> tags;
 }
 
-enum u8 PreParserClassVaribleVisibility {
+enum u8 PreParserClassVaribleVisibility [] {
     RW,
     R,
     W,
     Private
 }
 
-struct PreParserClass {
+struct PreParserClass [] {
     bool publicc;
     str owner;
     str name;
     avec<(PreParserClassVaribleVisibility, Type, str)> elements;
 }
 
-option PreParserOutput {
-    str CppBlock, // DONE
-    PreParserFunc Func, // DONE
+option PreParserOutput [] {
+    str CppBlock,
+    PreParserFunc Func,
     PreParserEnum Enum,
     PreParserOption Option,
     PreParserStruct Struct,
     PreParserClass Class,
-    str Use // DONE
+    str Use
 }
 
 pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
@@ -62,7 +66,7 @@ pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
 
     var mut PublicisedStep publicised_step = PublicisedStep::Off;
 
-    while (!tokens[i].type.is(TokenType::EOFc)) {
+    while (i < tokens.len()) {
         match (tokens[i].type) {
             TokenType::KeyPub() {
                 i.incr();
@@ -98,6 +102,9 @@ pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
             }
             TokenType::KeyStruct() {
                 output.push(PreParserOutput::Struct { pre_parse_struct(tokens, &mut i, publicised_step.clone()).unwrap() });
+            }
+            TokenType::KeyClass() {
+                ret err(token_error_log(&tokens[i], "pre_parse", "classes are not implemented yet"));
             }
             else() {
                 ret err(token_error_log(&tokens[i], "pre_parse", "i dont know that"));

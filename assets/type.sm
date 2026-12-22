@@ -1,9 +1,19 @@
 
-option Type {
-    (str, bool, bool) Standard, // element, is_ref, is_mut
-    (str, bool, bool, avec<Type>) Template, // element, is_ref, is_mut, types
-    avec<Type> Truple, // types
-    str TypeTemplate // template name
+struct TypeERM [] {
+    str element;
+    bool is_ref;
+    bool is_mut;
+}
+
+option Type [] {
+    TypeERM Standard,
+    (TypeERM, avec<Type>) Template,
+    avec<Type> Truple,
+    str TypeTemplate,
+    str String,
+    i64 Int,
+    f64 Float,
+    bool Bool
 }
 
 pub func res<Type, str> parse_type(&bvec<Token> tokens, &mut us i) [] {
@@ -21,6 +31,14 @@ pub func res<Type, str> parse_type_no_type_type(&bvec<Token> tokens, &mut us i) 
         ret err(token_error_log(&tokens[i], "parse_type", "found type type when type type is blocked"));
     } else if (tokens[i].type.is(TokenType::PrencOpen)) {
         ret parse_type_truple_type(tokens, i);
+    } else if (tokens[i].type.is(TokenType::String)) {
+        ret ok(Type::String { tokens[i].type.get(TokenType::String).unwrap("") });
+    } else if (tokens[i].type.is(TokenType::Int)) {
+        ret ok(Type::Int { tokens[i].type.get(TokenType::Int).unwrap("") });
+    } else if (tokens[i].type.is(TokenType::Float)) {
+        ret ok(Type::Float { tokens[i].type.get(TokenType::Float).unwrap("") });
+    } else if (tokens[i].type.is(TokenType::Bool)) {
+        ret ok(Type::Bool { tokens[i].type.get(TokenType::Bool).unwrap("") });
     } else {
         ret parse_type_standard_type(tokens, i);
     }
@@ -87,8 +105,8 @@ func res<Type, str> parse_type_standard_type(&bvec<Token> tokens, &mut us i) [] 
     }
 
     if (typs.len() == 0) {
-        ret ok(Type::Standard { (name, is_ref, is_mut) });
+        ret ok(Type::Standard { TypeERM { element: name, is_ref: is_ref, is_mut: is_mut } });
     } else {
-        ret ok(Type::Template { (name, is_ref, is_mut, typs) });
+        ret ok(Type::Template { ( TypeERM { element: name, is_ref: is_ref, is_mut: is_mut }, typs) });
     }
 }

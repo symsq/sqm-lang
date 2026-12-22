@@ -12,6 +12,11 @@ pub func res<PreParserEnum, str> pre_parse_enum(&bvec<Token> tokens, &mut us i, 
     var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_enum", "use: expected \"name\""));
     i.incr();
 
+    var mut avec<str> tags = pre_parser_collect_tags(tokens, i, "pre_parser_enum", "enum tags", "expected \"[\" in enum tags; mabe you forgot to add taggs;
+    examples of correct enum declaration: 
+    1: enum u32 foo [] { \\\\ elements \\\\ }
+    2: enum u8 publicity [debug] { Public, Private, Protected }").unwrap();
+
     if (!tokens[i].type.is(TokenType::FancyOpen)) { 
         ret err(token_error_log(&tokens[i], "pre_parser_enum", "expected \"{\" for body")); 
     }
@@ -43,7 +48,8 @@ pub func res<PreParserEnum, str> pre_parse_enum(&bvec<Token> tokens, &mut us i, 
         owner: tokens[0].file,
         name: name,
         type: enum_type,
-        elements: elements
+        elements: elements,
+        tags: tags
     });
 }
 
@@ -52,6 +58,10 @@ pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us
 
     var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_option", "use: expected \"name\""));
     i.incr();
+
+    var mut avec<str> tags = pre_parser_collect_tags(tokens, i, "pre_parser_option", "option option", "expected \"[\" in option tags; mabe you forgot to add taggs;
+    examples of correct option declaration: 
+    1: option foo [] { \\\\ elements \\\\ }").unwrap();
 
     if (!tokens[i].type.is(TokenType::FancyOpen)) { 
         ret err(token_error_log(&tokens[i], "pre_parser_option", "expected \"{\" for body")); 
@@ -85,7 +95,8 @@ pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us
         publicc: publicised_step != PublicisedStep::Off,
         owner: tokens[0].file,
         name: name,
-        elements: elements
+        elements: elements,
+        tags: tags
     });
 }
 
@@ -93,22 +104,26 @@ pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us
 pub func res<PreParserStruct, str> pre_parse_struct(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
     i.incr();
 
-    var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_option", "use: expected \"name\""));
+    var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_struct", "use: expected \"name\""));
     i.incr();
 
+    var mut avec<str> tags = pre_parser_collect_tags(tokens, i, "pre_parser_struct", "struct tags", "expected \"[\" in struct tags; mabe you forgot to add taggs;
+    examples of correct struct declaration: 
+    1: struct foo [] { \\\\ elements \\\\ }").unwrap();
+
     if (!tokens[i].type.is(TokenType::FancyOpen)) { 
-        ret err(token_error_log(&tokens[i], "pre_parser_option", "expected \"{\" for body")); 
+        ret err(token_error_log(&tokens[i], "pre_parser_struct", "expected \"{\" for body")); 
     }
     i.incr();
 
     var mut avec<(Type, str)> elements = avec<(Type, str)>::new;
     if (tokens[i].type.is(TokenType::FancyClose)) {
-        token_warn_log(&tokens[i], "pre_parser_option", "enum has no elements");
+        token_warn_log(&tokens[i], "pre_parser_struct", "struct has no elements");
     } else {
         while (true) {
             var Type element_type = parse_type(tokens, i).unwrap("pre_parse_struct: ");
 
-            var str element_name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parser_option", "use: expected \"name\" in enum elements"));
+            var str element_name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parser_struct", "use: expected \"name\" in enum elements"));
             i.incr();
 
             elements.push((element_type, element_name));
@@ -128,6 +143,7 @@ pub func res<PreParserStruct, str> pre_parse_struct(&bvec<Token> tokens, &mut us
         publicc: publicised_step != PublicisedStep::Off,
         owner: tokens[0].file,
         name: name,
-        elements: elements
+        elements: elements,
+        tags: tags
     });
 }

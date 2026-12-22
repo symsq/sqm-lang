@@ -48,33 +48,11 @@ pub func res<PreParserFunc, str> pre_parse_func(&bvec<Token> tokens, &mut us i, 
     }
     i.incr();
 
-    if (!tokens[i].type.is(TokenType::CubeOpen)) { 
-        ret err(token_error_log(&tokens[i], "pre_parser_func", "expected \"[\" in function tags; mabe you forgot to add taggs;
+    var mut avec<str> tags = pre_parser_collect_tags(tokens, i, "pre_parser_func", "function tags", "expected \"[\" in function tags; mabe you forgot to add taggs;
     examples of correct function declaration: 
     1: func void foo() [] { \\\\ code here \\\\ }
     2: pub func impl u32 u32 foo(&mut Self this) [rw_mem, arg_mem] { \\\\ code here \\\\ }
-    3: pub func void hello_print() [sys] println(\"Hello World\");"));
-    }
-    i.incr();
-
-    var mut avec<str> tags = avec<str>::new;
-    if (!tokens[i].type.is(TokenType::CubeClose)) {
-        while (true) {
-            var str name = tokens[i].type.get(TokenType::Name).unwrap(token_error_log(&tokens[i], "pre_parse_func", "use: expected \"name\" in function taggs"));
-            i.incr();
-
-            tags.push(name);
-
-            if (tokens[i].type.is(TokenType::Comma)) { 
-                i.incr();
-            } else if (tokens[i].type.is(TokenType::CubeClose)) { 
-                break;
-            } else {
-                ret err(token_error_log(&tokens[i], "pre_parse_func", "use: expected \",\" or \"]\" in function taggs"));
-            }
-        }
-    }
-    i.incr();
+    3: pub func void hello_print() [sys] println(\"Hello World\");").unwrap();
 
     var bvec<Token> body = pre_parse_func_gather_body(tokens, i);
 
@@ -126,37 +104,3 @@ func bvec<Token> pre_parse_func_gather_body(&bvec<Token> tokens, &mut us i) [] {
 
     ret tokens[start..end].to_bvec();
 }
-
-// fn pre_parse_find_body(index: &mut usize, tokens: &[Token]) -> Vec<Token> {
-//     let mut stack = 0;
-//     let start = *index;
-
-//     loop {
-//         if tokens[*index].ty == TokenType::FancyOpen {
-//             stack += 1;
-//         } else if tokens[*index].ty == TokenType::FancyClose {
-//             stack -= 1;
-//             if stack == 0 {
-//                 if *index + 1 < tokens.len() && tokens[*index + 1].ty == TokenType::KeyElse {
-//                     *index += 1;
-//                     continue;
-//                 }
-//                 break;
-//             }
-//         } else if tokens[*index].ty == TokenType::Semi {
-//             if stack == 0 {
-//                 if *index + 1 < tokens.len() && tokens[*index + 1].ty == TokenType::KeyElse {
-//                     *index += 1;
-//                     continue;
-//                 }
-//                 break;
-//             }
-//         }
-
-//         *index += 1;
-//     }
-
-//     let end = *index;
-
-//     return tokens[start..=end].to_vec();
-// }

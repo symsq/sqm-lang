@@ -1,10 +1,12 @@
-
-
 __cpp {
 
 #include "../assets/pch.h"
 
-// AI SLOP
+// [ai] Helper do shared_ptr (sp<T>)
+template<typename T>
+inline std::shared_ptr<T> sp(T val) {
+    return std::make_shared<T>(std::move(val));
+}
 
 template<typename T>
 class avec;
@@ -196,6 +198,12 @@ public:
 template<typename T>
 class avec final {
 public:
+    // [ai] Usunięte "requires std::copyable<T>" żeby typy rekurencyjne (Type, ASTEXPR) się nie psuły
+    avec(const avec&) = default;
+    avec& operator=(const avec&) = default;
+    avec(avec&&) noexcept = default;
+    avec& operator=(avec&&) noexcept = default;
+
     constexpr avec() noexcept = default;
 
     explicit avec(std::vector<T> vec) noexcept
@@ -209,6 +217,27 @@ public:
     // Wsparcie dla składni avec<T>::new w transpilatorze
     static avec<T> make_new() noexcept {
         return avec<T>{};
+    }
+
+    void reserve(std::size_t cap) {
+        i_vec.reserve(cap);
+    }
+
+    // [ai] Usunięte "requires std::copyable<T>"
+    void append(const avec<T>& other) {
+        i_vec.insert(i_vec.end(), other.i_vec.begin(), other.i_vec.end());
+    }
+
+    void append(avec<T>&& other) {
+        if (this == &other) {
+            return;
+        }
+        i_vec.insert(
+            i_vec.end(),
+            std::make_move_iterator(other.i_vec.begin()),
+            std::make_move_iterator(other.i_vec.end())
+        );
+        other.i_vec.clear();
     }
 
     template <std::integral Idx>

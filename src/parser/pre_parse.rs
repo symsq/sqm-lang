@@ -139,6 +139,24 @@ pub fn pre_parse(mut tokens: Vec<Token>) -> Vec<PreParserOutput> {
                 let name = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown func name expected Name got: {:#?}", tokens[i]) }};
                 i += 1;
 
+                if tokens[i].ty == TokenType::CubeOpen { i += 1; } else { panic!("pre_parse: expected [ got: {:#?}", tokens[i]) };
+
+                let mut tags = Vec::new();
+                i -= 1;
+                'lopdwa: loop {
+                    i += 1;
+                    if tokens[i].ty == TokenType::CubeClose {
+                        break 'lopdwa;
+                    } else if tokens[i].ty == TokenType::Comma {
+                        i += 1;
+                    }
+
+                    let tag = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown tag name expected Name got: {:#?}", tokens[i]) }};
+
+                    tags.push(tag);                    
+                }
+                i += 1; // ]
+
                 if tokens[i].ty == TokenType::FancyOpen { i += 1; } else { panic!("pre_parse: expected {{ got: {:#?}", tokens[i]) };
 
                 let mut elements = Vec::new();
@@ -163,6 +181,24 @@ pub fn pre_parse(mut tokens: Vec<Token>) -> Vec<PreParserOutput> {
                 i += 1;
                 let name = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown func name expected Name got: {:#?}", tokens[i]) }};
                 i += 1;
+
+                if tokens[i].ty == TokenType::CubeOpen { i += 1; } else { panic!("pre_parse: expected [ got: {:#?}", tokens[i]) };
+
+                let mut tags = Vec::new();
+                i -= 1;
+                'lopdwa: loop {
+                    i += 1;
+                    if tokens[i].ty == TokenType::CubeClose {
+                        break 'lopdwa;
+                    } else if tokens[i].ty == TokenType::Comma {
+                        i += 1;
+                    }
+
+                    let tag = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown tag name expected Name got: {:#?}", tokens[i]) }};
+
+                    tags.push(tag);                    
+                }
+                i += 1; // ]
 
                 if tokens[i].ty == TokenType::FancyOpen { i += 1; } else { panic!("pre_parse: expected {{ got: {:#?}", tokens[i]) };
 
@@ -192,6 +228,24 @@ pub fn pre_parse(mut tokens: Vec<Token>) -> Vec<PreParserOutput> {
                 i += 1;
                 let name = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown func name expected Name got: {:#?}", tokens[i]) }};
                 i += 1;
+
+                if tokens[i].ty == TokenType::CubeOpen { i += 1; } else { panic!("pre_parse: expected [ got: {:#?}", tokens[i]) };
+
+                let mut tags = Vec::new();
+                i -= 1;
+                'lopdwa: loop {
+                    i += 1;
+                    if tokens[i].ty == TokenType::CubeClose {
+                        break 'lopdwa;
+                    } else if tokens[i].ty == TokenType::Comma {
+                        i += 1;
+                    }
+
+                    let tag = match &tokens[i].ty { TokenType::Name(name) => { name.to_string() } _ => { panic!("pre_parse: unknown tag name expected Name got: {:#?}", tokens[i]) }};
+
+                    tags.push(tag);                    
+                }
+                i += 1; // ]
 
                 if tokens[i].ty == TokenType::FancyOpen { i += 1; } else { panic!("pre_parse: expected {{ got: {:#?}", tokens[i]) };
 

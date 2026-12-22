@@ -1,0 +1,47 @@
+
+option ParserFuncSTMT [] {
+    avec<ParserFuncSTMT> Scope,
+    op<ASTEXPR> Ret
+}
+
+// pub enum ASTFuncSTMT {
+//     Scope(Vec<ASTFuncSTMT>),
+//     Ret(Option<ASTFuncEXPR>),
+//     Var((Type, bool, String, Option<ASTFuncEXPR>)),
+//     Set((String, ASTFuncEXPR)),
+//     While((ASTFuncEXPR, Box<ASTFuncSTMT>)),
+//     If((ASTFuncEXPR, Box<ASTFuncSTMT>, Option<Box<ASTFuncSTMT>>)),
+//     For((Box<ASTFuncSTMT>, Box<ASTFuncSTMT>, Box<ASTFuncSTMT>)),
+//     Break(),
+//     Continue(),
+//     Expr(Box<ASTFuncEXPR>),
+//     CppBlock(String),
+//     Match((ASTFuncEXPR, Vec<(Option<(Type, String)>, Vec<(Type, String)>, ASTFuncSTMT)>))
+// }
+
+pub func res<ParserFunc, str> parse_func(&PreParserFunc func_data) [] {
+    var mut avec<ParserFuncSTMT> body = avec<ParserFuncSTMT>::new;
+
+    var &bvec<Token> tokens = func_data.body;
+
+    var mut us i = 0;
+    while (i < tokens.len()) {
+        match (tokens[i].type) {
+            
+            else() {
+                ret err(token_error_log(&tokens[i], "parse_func", "i dont know that"));
+            }
+        };
+    }
+
+    ret ok(ParserFunc {
+        publicc: func_data.publicc,
+        owner: func_data.owner,
+        implementation: func_data.implementation,
+        name: func_data.name,
+        ret_type: func_data.ret_type,
+        args: func_data.args,
+        tags: func_data.tags,
+        body: body
+    });
+}

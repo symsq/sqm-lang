@@ -1,6 +1,4 @@
-// AI SLOP
-
-pub option TokenType {
+pub option TokenType [] {
     void Whitespace,
     void Comment,
     void InlineComment,
@@ -26,10 +24,10 @@ pub option TokenType {
     void DiColon, // ::
     void Colon, // :
     void Set, // =
-    void Eql, // ==
-    void NEql, // !=
-    void GOE, // >=
-    void LOE, // <=
+    void Eq, // ==
+    void NEq, // !=
+    void Goe, // >=
+    void Loe, // <=
     void Modulo, // %
     void Add, // +
     void Sub, // -
@@ -71,14 +69,14 @@ pub option TokenType {
     void KeyUse
 }
 
-pub struct Token {
+pub struct Token [pod] {
     TokenType type;
     us line;
     us ch;
     str file;
 }
 
-func void update_position(str_v text, &mut us line, &mut us ch) [] {
+func void update_position(str_v text, &mut us line, &mut us ch) [ai] {
     __cpp {
         for (char c : text) {
             if (c == '\n') {
@@ -91,7 +89,7 @@ func void update_position(str_v text, &mut us line, &mut us ch) [] {
     }
 }
 
-func str trim_and_remove_cr(str_v sv) [] {
+func str trim_and_remove_cr(str_v sv) [ai] {
     __cpp {
         size_t start = 0;
         while (start < sv.size() && std::isspace(static_cast<unsigned char>(sv[start]))) {
@@ -112,7 +110,7 @@ func str trim_and_remove_cr(str_v sv) [] {
     }
 }
 
-pub func res<bvec<Token>, str> tokenize(str_v code, str_v file_name) [] {
+pub func res<bvec<Token>, str> tokenize(str_v code, str_v file_name) [ai] {
     __cpp {
         std::string file_str(file_name);
         const std::regex cpp_prefix_re(R"(__cpp\s*\{)");
@@ -175,10 +173,10 @@ pub func res<bvec<Token>, str> tokenize(str_v code, str_v file_name) [] {
             { std::regex(R"(true\b)"), simple(TokenType_Bool{ true }) },
             { std::regex(R"(false\b)"), simple(TokenType_Bool{ false }) },
 
-            { std::regex(R"(==)"), simple(TokenType_Eql{}) },
-            { std::regex(R"(!=)"), simple(TokenType_NEql{}) },
-            { std::regex(R"(>=)"), simple(TokenType_GOE{}) },
-            { std::regex(R"(<=)"), simple(TokenType_LOE{}) },
+            { std::regex(R"(==)"), simple(TokenType_Eq{}) },
+            { std::regex(R"(!=)"), simple(TokenType_NEq{}) },
+            { std::regex(R"(>=)"), simple(TokenType_Goe{}) },
+            { std::regex(R"(<=)"), simple(TokenType_Loe{}) },
 
             { std::regex(R"(\()"), simple(TokenType_PrencOpen{}) },
             { std::regex(R"(\))"), simple(TokenType_PrencClose{}) },
