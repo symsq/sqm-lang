@@ -11,9 +11,9 @@ mod ty;
 mod codegen;
 
 fn main() {
-    let sm_code_main = fs::read_to_string("assets/main.sm").unwrap();
+    let sm_code_main = fs::read_to_string("assets/main.sqm").unwrap();
 
-    let tokens_main = tokenize(&sm_code_main, "main.sm").unwrap();
+    let tokens_main = tokenize(&sm_code_main, "main.sqm").unwrap();
 
     let mut files = Vec::new();
 

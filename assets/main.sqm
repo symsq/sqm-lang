@@ -1,21 +1,25 @@
-use "std.sm";
-use "lexer.sm";
+use "std.sqm";
+use "lexer.sqm";
 
-use "pre_parser/pre_parser.sm";
-use "pre_parser/func.sm";
-use "pre_parser/enum_option_struct.sm";
+use "pre_parser/pre_parser.sqm";
+use "pre_parser/func.sqm";
+use "pre_parser/enum_option_struct.sqm";
+use "pre_parser/class.sqm";
 
-use "parser/parser.sm";
-use "parser/func.sm";
-use "parser/expr.sm";
+use "parser/parser.sqm";
+use "parser/func.sqm";
+use "parser/expr.sqm";
+use "parser/func_parts/var.sqm";
+use "parser/func_parts/if_like.sqm";
+use "parser/func_parts/else.sqm";
 
-use "helpers.sm";
-use "type.sm";
+use "helpers.sqm";
+use "type.sqm";
 
 func i32 main() [rw_mem, sys] {
-    var str code = read_file("assets/main.sm").expect();
+    var str code = read_file("assets/main.sqm").expect();
 
-    var bvec<Token> tokens = tokenize(code, "assets/main.sm").expect();
+    var bvec<Token> tokens = tokenize(code, "assets/main.sqm").expect();
 
     //print_tokens(tokens);
 
@@ -23,7 +27,7 @@ func i32 main() [rw_mem, sys] {
 
     //print_pre_parser_output(&main_pre_parse_output);
 
-    var mut avec<avec<PreParserOutput>> pre_parser_outputs = avec<avec<PreParserOutput>>::new;
+    var mut avec<avec<PreParserOutput>> pre_parser_outputs = avec<avec<PreParserOutput>> { };
     pre_parser_outputs.push(main_pre_parse_output);
 
     var mut us i = 0;
@@ -51,7 +55,7 @@ func i32 main() [rw_mem, sys] {
         i.incr();
     }
 
-    var mut avec<PreParserOutput> pre_parser_output = avec<PreParserOutput>::new;
+    var mut avec<PreParserOutput> pre_parser_output = avec<PreParserOutput> { };
     pre_parser_output.reserve(pre_parser_output_elements);
 
     i = 0;
@@ -78,14 +82,69 @@ enum assign value
 
 class impl
 
-multiline comments might break line info in tokens to be checked!
+multiline comments might break line info in tokens
 
 default argument values
 
-*/
+function collectors
 
-func str stmt_to_str(&ParserFuncSTMT stmt) [] {
-    ret "<UnknownSTMT>";
+string fmt tag
+
+custom tags & bans
+
+fmt
+
+cli
+
+analiza semantyczna
+
+for loop
+
+match providers (insted of like
+    TokenType::KeyVar() {
+        body.push(ParserFuncSTMT::Var { parse_func_var(func_data, i).unwrap() });
+    }
+
+    do
+
+    TokenType::KeyVar: parse_func_var
+)
+
+.= on res/op values when AST says that we already checked for is_ok/is_some so we know that it's there
+so then like parse_expr(&func_data.body, i, 0).=.clone();
+
+*/
+func str stmt_to_str(&ParserFuncSTMT stmt) [sys] {
+    __cpp {
+        return std::visit([](const auto& val) -> std::string {
+            using T = std::decay_t<decltype(val)>;
+
+            if constexpr (std::is_same_v<T, ParserFuncSTMT_Scope>) {
+                std::string res = "Scope([\n";
+                for (const auto& s : val.v.i_vec) {
+                    res += "                " + stmt_to_str(s) + ",\n";
+                }
+                res += "            ])";
+                return res;
+            }
+            else if constexpr (std::is_same_v<T, ParserFuncSTMT_Var>) {
+                return "Var { ... }";
+            }
+            else if constexpr (std::is_same_v<T, ParserFuncSTMT_While>) {
+                const auto& [cond, body_ptr] = val.v;
+                std::string body_str = body_ptr ? stmt_to_str(*body_ptr) : "null";
+                return "While { cond: <Expr>, body: " + body_str + " }";
+            }
+            else if constexpr (std::is_same_v<T, ParserFuncSTMT_Expr>) {
+                return "Expr(<Expr>)";
+            }
+            else if constexpr (std::is_same_v<T, ParserFuncSTMT_Set>) {
+                return "Set(<Expr>, <Expr>)";
+            }
+
+            return "<UnknownSTMT>";
+        }, stmt);
+    }
 }
 
 pub func void print_parser_output(&avec<ParserOutput> outputs) [sys] {
@@ -115,11 +174,7 @@ pub func void print_parser_output(&avec<ParserOutput> outputs) [sys] {
                                   << (i + 1 < f.args.size() ? ", " : "");
                     }
                     std::cout << "],\n"
-                              << "        body: [\n";
-                    for (const auto& stmt : f.body.i_vec) {
-                        std::cout << "            " << stmt_to_str(stmt) << ",\n";
-                    }
-                    std::cout << "        ],\n"
+                              << "        body: " << stmt_to_str(f.body) << ",\n"
                               << "    },\n";
                 }
                 else if constexpr (std::is_same_v<T, ParserOutput_Enum>) {

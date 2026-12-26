@@ -1,0 +1,48 @@
+pub func res<ParserFuncSTMT, str> parse_func_else(&PreParserFunc func_data, &mut us i) [] {
+    var res<ASTEXPR, str> expr = parse_expr(&func_data.body, i, 0);
+
+    if (expr.is_ok()) {
+        if (func_data.body[i].type.is(TokenType::Semi)) {
+            i.incr();
+
+            ret ok(ParserFuncSTMT::Expr { expr.unwrap("") });
+
+        } 
+        
+        var mut op<ASTEXPROperation> precursor_op = none();
+
+        if (func_data.body[i].type.is(TokenType::Set)) {
+
+        } else if (func_data.body[i].type.is(TokenType::AddSet)) {
+            precursor_op = ASTEXPROperation::Add;
+        } else if (func_data.body[i].type.is(TokenType::SubSet)) {
+            precursor_op = ASTEXPROperation::Sub;
+        } else if (func_data.body[i].type.is(TokenType::MulSet)) {
+            precursor_op = ASTEXPROperation::Mul;
+        } else if (func_data.body[i].type.is(TokenType::DivSet)) {
+            precursor_op = ASTEXPROperation::Div;
+        } else if (func_data.body[i].type.is(TokenType::StrAddSet)) {
+            precursor_op = ASTEXPROperation::StrAdd;
+        } else {
+            ret err(token_error_log(&func_data.body[i], "parse_func_else", "expr then idk. in set ast path"));
+        }
+        i.incr();
+
+        var mut ASTEXPR expr_p2 = parse_expr(&func_data.body, i, 0).unwrap();
+
+        if (precursor_op.is_some()) {
+            var ASTEXPR expr_val = expr.unwrap();
+            expr_p2 = ASTEXPR::Operation { (sp(expr_val), sp(expr_p2), precursor_op.unwrap("")) };
+        }
+
+        if (!func_data.body[i].type.is(TokenType::Semi)) { 
+            ret err(token_error_log(&func_data.body[i], "parser_func_else", "expected \";\"")); 
+        }
+        i.incr();
+
+            
+        ret ok(ParserFuncSTMT::Set { (expr.unwrap("") , expr_p2) });
+    }
+
+    ret err(token_error_log(&func_data.body[i], "parse_func_else", "i dont know that"));
+}

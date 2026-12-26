@@ -1,7 +1,7 @@
 {
-  "name": "sm-lang",
-  "displayName": "sm-lang",
-  "description": "sm-lang extension",
+  "name": "sqm-lang",
+  "displayName": "sqm-lang",
+  "description": "sqm-lang extension",
   "version": "0.0.1",
   "publisher": "symsq",
   "engines": {
@@ -11,17 +11,17 @@
   "contributes": {
     "languages": [
       {
-        "id": "sm",
-        "aliases": ["SM", "sm"],
-        "extensions": [".sm"],
+        "id": "sqm",
+        "aliases": ["SQM", "sqm"],
+        "extensions": [".sqm"],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "sm",
-        "scopeName": "source.sm",
-        "path": "./syntaxes/sm.tmLanguage.json",
+        "language": "sqm",
+        "scopeName": "source.sqm",
+        "path": "./syntaxes/sqm.tmLanguage.json",
         "embeddedLanguages": {
           "meta.embedded.block.cpp": "cpp"
         }

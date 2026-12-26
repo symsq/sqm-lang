@@ -1,40 +1,3 @@
-
-struct PreParserFunc [] {
-    bool publicc;
-    str owner;
-    op<Type> implementation;
-    str name;
-    Type ret_type;
-    avec<(Type, str)> args;
-    avec<str> tags;
-    bvec<Token> body;
-}
-
-struct PreParserEnum [] {
-    bool publicc;
-    str owner;
-    str name;
-    Type type;
-    avec<str> elements;
-    avec<str> tags;
-}
-
-struct PreParserOption [] {
-    bool publicc;
-    str owner;
-    str name;
-    avec<(Type, str)> elements;
-    avec<str> tags;
-}
-
-struct PreParserStruct [] {
-    bool publicc;
-    str owner;
-    str name;
-    avec<(Type, str)> elements;
-    avec<str> tags;
-}
-
 enum u8 PreParserClassVaribleVisibility [] {
     RW,
     R,
@@ -42,12 +5,6 @@ enum u8 PreParserClassVaribleVisibility [] {
     Private
 }
 
-struct PreParserClass [] {
-    bool publicc;
-    str owner;
-    str name;
-    avec<(PreParserClassVaribleVisibility, Type, str)> elements;
-}
 
 option PreParserOutput [] {
     str CppBlock,
@@ -60,7 +17,7 @@ option PreParserOutput [] {
 }
 
 pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
-    var mut avec<PreParserOutput> output = avec<PreParserOutput>::new;
+    var mut avec<PreParserOutput> output = avec<PreParserOutput> { };
 
     var mut us i = 0;
 
@@ -104,7 +61,7 @@ pub func res<avec<PreParserOutput>, str> pre_parse(&bvec<Token> tokens) [] {
                 output.push(PreParserOutput::Struct { pre_parse_struct(tokens, &mut i, publicised_step.clone()).unwrap() });
             }
             TokenType::KeyClass() {
-                ret err(token_error_log(&tokens[i], "pre_parse", "classes are not implemented yet"));
+                output.push(PreParserOutput::Class { pre_parse_class(tokens, &mut i, publicised_step.clone()).unwrap() });
             }
             else() {
                 ret err(token_error_log(&tokens[i], "pre_parse", "i dont know that"));

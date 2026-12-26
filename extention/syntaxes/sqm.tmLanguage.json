@@ -1,0 +1,132 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SQM",
+  "scopeName": "source.sqm",
+  "patterns": [
+    { "include": "#cpp-block" },
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#namespace-prefix" },
+    { "include": "#tags" },
+    { "include": "#booleans" },
+    { "include": "#numbers" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "cpp-block": {
+      "begin": "\\b(__cpp)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.cpp.sqm" },
+        "2": { "name": "punctuation.section.block.begin.sqm" }
+      },
+      "end": "(\\})",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.block.end.sqm" }
+      },
+      "contentName": "meta.embedded.block.cpp",
+      "patterns": [
+        { "include": "#cpp-nested-braces" },
+        { "include": "source.cpp" }
+      ]
+    },
+    "cpp-nested-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        { "include": "#cpp-nested-braces" },
+        { "include": "source.cpp" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.sqm",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.sqm",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.sqm",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.sqm",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "tags": {
+      "match": "(\\[)([a-zA-Z0-9_,\\s]*)(\\])(?=\\s*\\{)",
+      "captures": {
+        "1": { "name": "punctuation.definition.tag.begin.sqm" },
+        "2": { "name": "entity.other.attribute-name.tag.sqm" },
+        "3": { "name": "punctuation.definition.tag.end.sqm" }
+      }
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.sqm",
+          "match": "\\b(if|else|while|for|match|ret|break|continue)\\b"
+        },
+        {
+          "name": "keyword.other.sqm",
+          "match": "\\b(func|var|struct|class|impl|mut|pub|new|delete|enum|option|use)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.sqm",
+          "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|us|bool|str|str_v|void|Self)\\b"
+        },
+        {
+          "name": "support.type.builtin.sqm",
+          "match": "\\b(avec|bvec|avec_v|bvec_v|res|op|sp|up)\\b"
+        }
+      ]
+    },
+    "namespace-prefix": {
+      "match": "\\b([A-Z][a-zA-Z0-9_]*)\\s*(?=::)",
+      "captures": {
+        "1": { "name": "entity.name.type.sqm" }
+      }
+    },
+    "booleans": {
+      "name": "constant.language.boolean.sqm",
+      "match": "\\b(true|false)\\b"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.sqm",
+          "match": "\\b\\d+\\.\\d+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.sqm",
+          "match": "\\b\\d+\\b"
+        }
+      ]
+    },
+    "functions": {
+      "match": "\\b([a-zA-Z_]\\w*)\\s*(?=\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.sqm" }
+      }
+    },
+    "operators": {
+      "name": "keyword.operator.sqm",
+      "match": "(::|==|!=|>=|<=|\\+=|-=|/=|\\*=|\\.=|\\.\\.|\\|\\||&&|\\^\\^|[+\\-*/%=<>!&|^])"
+    }
+  }
+}

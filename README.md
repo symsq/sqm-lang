@@ -1,1 +1,1 @@
-# sm-lang
+# sqm-lang

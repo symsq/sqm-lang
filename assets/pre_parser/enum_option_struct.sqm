@@ -1,3 +1,12 @@
+struct PreParserEnum [] {
+    bool publicc;
+    str owner;
+    str name;
+    Type type;
+    avec<str> elements;
+    avec<str> tags;
+}
+
 pub func res<PreParserEnum, str> pre_parse_enum(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
     i.incr();
 
@@ -53,6 +62,14 @@ pub func res<PreParserEnum, str> pre_parse_enum(&bvec<Token> tokens, &mut us i, 
     });
 }
 
+struct PreParserOption [] {
+    bool publicc;
+    str owner;
+    str name;
+    avec<(Type, str)> elements;
+    avec<str> tags;
+}
+
 pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
     i.incr();
 
@@ -100,6 +117,13 @@ pub func res<PreParserOption, str> pre_parse_option(&bvec<Token> tokens, &mut us
     });
 }
 
+struct PreParserStruct [] {
+    bool publicc;
+    str owner;
+    str name;
+    avec<(Type, str)> elements;
+    avec<str> tags;
+}
 
 pub func res<PreParserStruct, str> pre_parse_struct(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
     i.incr();

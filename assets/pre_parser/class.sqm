@@ -1,0 +1,10 @@
+struct PreParserClass [] {
+    bool publicc;
+    str owner;
+    str name;
+    avec<(PreParserClassVaribleVisibility, Type, str)> elements;
+}
+
+pub func res<PreParserClass, str> pre_parse_class(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
+    ret err(token_error_log(&tokens[i], "pre_parse_class", "classes are not implemented yet"));
+}

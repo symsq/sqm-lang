@@ -1,0 +1,49 @@
+pub struct ParserFuncVar [] {
+    str name;
+    bool is_mut;
+    Type type;
+    op<ASTEXPR> value;
+}
+
+pub func res<ParserFuncSTMT, str> parse_func_var(&PreParserFunc func_data, &mut us i) [] {
+    i.incr();
+
+    var bool is_mut = func_data.body[i].type.is(TokenType::KeyMut);
+    if (is_mut) {
+        i.incr();
+    }
+
+    var Type type = parse_type(&func_data.body, i).unwrap();
+
+    var str name = func_data.body[i].type.get(TokenType::Name).unwrap(token_error_log(&func_data.body[i], "parse_func_var", "use: expected \"name\""));
+    i.incr();
+
+    if (func_data.body[i].type.is(TokenType::Semi)) {
+        i.incr();
+
+        ret ok(ParserFuncSTMT::Var { ParserFuncVar {
+            name: name,
+            is_mut: is_mut,
+            type: type,
+            value: none()
+        } });
+    } else if (func_data.body[i].type.is(TokenType::Set)) {
+        i.incr();
+
+        var ASTEXPR expr = parse_expr(&func_data.body, i, 0).unwrap();
+
+        if (!func_data.body[i].type.is(TokenType::Semi)) { 
+            ret err(token_error_log(&func_data.body[i], "parser_func_var", "expected \";\"")); 
+        }
+        i.incr();
+
+        ret ok(ParserFuncSTMT::Var { ParserFuncVar {
+            name: name,
+            is_mut: is_mut,
+            type: type,
+            value: some(expr)
+        } });
+    } else {
+        ret err(token_error_log(&func_data.body[i], "parse_func_var", "unknown aftername token expected \";\" or \"=\""));
+    }
+}

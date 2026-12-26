@@ -1,3 +1,13 @@
+struct PreParserFunc [] {
+    bool publicc;
+    str owner;
+    op<Type> implementation;
+    str name;
+    Type ret_type;
+    avec<(Type, str)> args;
+    avec<str> tags;
+    bvec<Token> body;
+}
 
 pub func res<PreParserFunc, str> pre_parse_func(&bvec<Token> tokens, &mut us i, PublicisedStep publicised_step) [] {
     i.incr();

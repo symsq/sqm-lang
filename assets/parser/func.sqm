@@ -1,0 +1,82 @@
+pub option ParserFuncSTMT [debug] {
+    avec<ParserFuncSTMT> Scope,
+    ParserFuncVar Var,
+    (ASTEXPR, sp<ParserFuncSTMT>) While,
+    (ASTEXPR, sp<ParserFuncSTMT>) If,
+    str CppBlock,
+    ASTEXPR Expr,
+    (ASTEXPR, ASTEXPR) Set
+}
+
+// pub enum ASTFuncSTMT {
+//     Scope(Vec<ASTFuncSTMT>),
+//     Ret(Option<ASTFuncEXPR>),
+//     Var((Type, bool, String, Option<ASTFuncEXPR>)),
+//     Set((String, ASTFuncEXPR)),
+//     While((ASTFuncEXPR, Box<ASTFuncSTMT>)),
+//     If((ASTFuncEXPR, Box<ASTFuncSTMT>, Option<Box<ASTFuncSTMT>>)),
+//     For((Box<ASTFuncSTMT>, Box<ASTFuncSTMT>, Box<ASTFuncSTMT>)),
+//     Break(),
+//     Continue(),
+//     Expr(Box<ASTFuncEXPR>),
+//     CppBlock(String),
+//     Match((ASTFuncEXPR, Vec<(Option<(Type, String)>, Vec<(Type, String)>, ASTFuncSTMT)>))
+// }
+
+pub func res<ParserFunc, str> parse_func(&PreParserFunc func_data) [] {
+    var mut us i = 0;
+    
+    var ParserFuncSTMT body = parse_scope(func_data, &mut i).unwrap();
+
+    ret ok(ParserFunc {
+        publicc: func_data.publicc,
+        owner: func_data.owner,
+        implementation: func_data.implementation,
+        name: func_data.name,
+        ret_type: func_data.ret_type,
+        args: func_data.args,
+        tags: func_data.tags,
+        body: body
+    });
+}
+
+func res<ParserFuncSTMT, str> parse_scope(&PreParserFunc func_data, &mut us i) [] {
+    var mut avec<ParserFuncSTMT> body = avec<ParserFuncSTMT>::new;
+
+    while (i < func_data.body.len()) {
+        match (func_data.body[i].type) {
+            TokenType::FancyOpen() {
+                i.incr();
+
+                body.push(parse_scope(func_data, i).unwrap());
+            }
+            TokenType::FancyClose() {
+                i.incr();
+
+                ret ok(ParserFuncSTMT::Scope { body });
+            }
+            TokenType::CppBlock(str data) {
+                i.incr();
+
+                ret ok(ParserFuncSTMT::CppBlock { data });
+            }
+            TokenType::KeyVar() {
+                body.push(parse_func_var(func_data, i).unwrap());
+            }
+            TokenType::KeyWhile() {
+                body.push(ParserFuncSTMT::While { parse_func_if_like(func_data, i, "while").unwrap() });
+            }
+            TokenType::KeyIf() {
+                body.push(ParserFuncSTMT::If { parse_func_if_like(func_data, i, "if").unwrap() });
+            }
+            TokenType::KeyMatch() {
+                ret err("esa malesa");
+            }
+            else() {
+                body.push(parse_func_else(func_data, i).unwrap());
+            }
+        };
+    }
+
+    ret ok(ParserFuncSTMT::Scope { body });
+}

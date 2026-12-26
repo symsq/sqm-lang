@@ -533,6 +533,12 @@ fn gen_stmt(
         ASTFuncSTMT::Var((ty, is_mut, name, init)) => {
             let const_prefix = if *is_mut || ty.is_ref { "" } else { "const " };
             match init {
+                Some(ASTFuncEXPR::FuncCall((callee, None, args)))
+                    if callee == "new" && args.is_empty() =>
+                {
+                    let cpp_ty = gen_type(ty);
+                    format!("{}{} {} = {}();", const_prefix, cpp_ty, name, cpp_ty)
+                }
                 Some(e) => format!(
                     "{}{} {} = {};",
                     const_prefix,
@@ -709,6 +715,13 @@ fn gen_expr(expr: &ASTFuncEXPR, current_func: &ASTFunc, funcs: &[ASTFunc], ast: 
             if callee == "up" && target.is_none() && args.len() == 1 {
                 return format!(
                     "([&]() {{ auto _up_val = std::move({}); return std::make_unique<std::decay_t<decltype(_up_val)>>(std::move(_up_val)); }}())",
+                    gen_expr(&args[0], current_func, funcs, ast)
+                );
+            }
+
+            if callee == "sp" && target.is_none() && args.len() == 1 {
+                return format!(
+                    "([&]() {{ auto _sp_val = std::move({}); return std::make_shared<std::decay_t<decltype(_sp_val)>>(std::move(_sp_val)); }}())",
                     gen_expr(&args[0], current_func, funcs, ast)
                 );
             }
